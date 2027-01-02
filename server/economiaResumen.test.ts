@@ -40,13 +40,13 @@ describe("solo lectura y permisos", () => {
     expect(src).not.toMatch(/\.(insert|update|delete)\(/);
     const router = read("routers/expenses.ts");
     expect(router).toMatch(/filterSummary: adminProcedure/);
-    expect(router).toContain("summarizeExpenses(db, input)");
+    expect(router).toContain("summarizeExpenses(db, input, await expenseSiteFilter(asUser(ctx.user)))");
   });
   it("el resumen de transacciones usa el mismo where que el listado y es una consulta de administración", () => {
     const db = read("db.ts");
     const body = db.slice(db.indexOf("export async function summarizeTransactions"), db.indexOf("export async function getTransactionsSummary"));
     expect(body).toContain("buildTxWhere(db, params)");
     expect(body).not.toMatch(/\.(insert|update|delete)\(/);
-    expect(read("routers.ts")).toMatch(/getTransactionsSummary: adminProcedure/);
+    expect(read("routers.ts")).toMatch(/getTransactionsSummary: companyAccountingProcedure/);
   });
 });

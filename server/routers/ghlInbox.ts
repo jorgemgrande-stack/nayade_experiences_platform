@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { staffProcedure as baseStaffProcedure, router } from "../_core/trpc";
+import { foreignReservationIds } from "../tpvSiteAccess";
 import { eq, desc, and, or, like, isNotNull, sql } from "drizzle-orm";
 import { ghlConversations, ghlMessages, ghlWebhookEvents, siteSettings } from "../../drizzle/schema";
 import { getGHLCredentials } from "../db";
@@ -134,13 +135,15 @@ export const ghlInboxRouter = router({
   // ─── Buscar reservas (bookings) para vincular ─────────────────────────────
   searchReservations: staffProcedure
     .input(z.object({ query: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       if (!input.query.trim()) return [];
       const q = `%${input.query.trim()}%`;
+      const foreign = await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) });
+      const own = foreign.length ? ` AND (reservationId IS NULL OR reservationId NOT IN (${foreign.join(",")}))` : "";
       const [rows]: any = await _pool.execute(
         `SELECT id, bookingNumber, clientName, clientEmail, status, totalAmount
          FROM bookings
-         WHERE bookingNumber LIKE ? OR clientName LIKE ? OR clientEmail LIKE ?
+         WHERE (bookingNumber LIKE ? OR clientName LIKE ? OR clientEmail LIKE ?)${own}
          ORDER BY createdAt DESC LIMIT 8`,
         [q, q, q],
       );

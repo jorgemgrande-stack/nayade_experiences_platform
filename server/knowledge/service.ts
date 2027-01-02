@@ -297,7 +297,8 @@ export class KnowledgeService {
     };
   }
   setSourceEnabled(source: string, enabled: boolean, actor: number | null) {
-    if (source.startsWith("consumer:")) throw invalid("Nombre de fuente no válido.");
+    // Solo nombres de fuente: la base compara sin distinguir mayúsculas ni acentos, y en la misma tabla viven otros ajustes
+    if (!/^[a-z][a-z0-9_]{0,59}$/.test(source)) throw invalid("Nombre de fuente no válido.");
     return this.store.setSourceEnabled(source, enabled, actor);
   }
 

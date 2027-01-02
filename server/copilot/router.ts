@@ -13,6 +13,7 @@ import { COPILOT_CAPABILITY, COPILOT_DRAFT_KINDS, COPILOT_LIMITS, COPILOT_TONES,
 import { CopilotError, type CopilotActor } from "./service";
 import { copilotAiAvailable, copilotService, resolveCopilotAccess } from "./runtime";
 import { CopilotNotInstalled } from "./store";
+import { tpvSiteFilters } from "../tpvSiteAccess";
 
 const CODES: Record<CopilotError["code"], TRPCError["code"]> = {
   invalid_input: "BAD_REQUEST",
@@ -38,24 +39,25 @@ const licensed = staffProcedure.use(async ({ ctx, type, path, next }) => {
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Elephant Copilot avanzado no está incluido en tu plan" });
   const u = ctx.user as { id: number; role: unknown; name?: string | null };
   const actor: CopilotActor = { userId: u.id, name: u.name ?? null, access: await resolveCopilotAccess(u) };
-  return next({ ctx: { ...ctx, actor } });
+  const own = await tpvSiteFilters({ id: u.id, role: String(u.role) });
+  return next({ ctx: { ...ctx, actor, own } });
 });
 
-const svc = () => copilotService();
+const svc = (ctx: { own: Parameters<typeof copilotService>[0] }) => copilotService(ctx.own);
 const id = z.number().int().positive();
 
 export const copilotRouter = router({
   /** Qué ofrece Copilot a este usuario: herramientas, borradores y si la IA está disponible. */
-  status: licensed.query(({ ctx }) => ({ aiAvailable: copilotAiAvailable(), ...svc().capabilities(ctx.actor) })),
+  status: licensed.query(({ ctx }) => ({ aiAvailable: copilotAiAvailable(), ...svc(ctx).capabilities(ctx.actor) })),
 
   ask: licensed
     .input(z.object({ conversationId: id.nullish(), question: z.string().max(COPILOT_LIMITS.questionMax + 100) }))
-    .mutation(({ ctx, input }) => handle(() => svc().ask(ctx.actor, input))),
+    .mutation(({ ctx, input }) => handle(() => svc(ctx).ask(ctx.actor, input))),
 
   /** Consulta rápida sin IA (los mismos datos y permisos que las herramientas). */
   quick: licensed
     .input(z.object({ tool: z.enum(COPILOT_TOOL_NAMES), args: z.record(z.string(), z.unknown()).default({}) }))
-    .query(({ ctx, input }) => handle(() => svc().quick(ctx.actor, input.tool, input.args))),
+    .query(({ ctx, input }) => handle(() => svc(ctx).quick(ctx.actor, input.tool, input.args))),
 
   draft: licensed
     .input(z.object({
@@ -66,11 +68,11 @@ export const copilotRouter = router({
       clienteId: id.nullish(),
       productoId: id.nullish(),
     }))
-    .mutation(({ ctx, input }) => handle(() => svc().draft(ctx.actor, input))),
+    .mutation(({ ctx, input }) => handle(() => svc(ctx).draft(ctx.actor, input))),
 
   conversations: licensed
     .input(z.object({ archived: z.boolean().default(false) }).optional())
-    .query(({ ctx, input }) => handle(() => svc().conversations(ctx.actor, input?.archived ?? false))),
-  conversation: licensed.input(z.object({ id })).query(({ ctx, input }) => handle(() => svc().conversation(ctx.actor, input.id))),
-  setArchived: licensed.input(z.object({ id, archived: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().archive(ctx.actor, input.id, input.archived))),
+    .query(({ ctx, input }) => handle(() => svc(ctx).conversations(ctx.actor, input?.archived ?? false))),
+  conversation: licensed.input(z.object({ id })).query(({ ctx, input }) => handle(() => svc(ctx).conversation(ctx.actor, input.id))),
+  setArchived: licensed.input(z.object({ id, archived: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc(ctx).archive(ctx.actor, input.id, input.archived))),
 });

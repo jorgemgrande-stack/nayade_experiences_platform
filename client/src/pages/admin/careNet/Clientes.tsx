@@ -121,7 +121,7 @@ function ClientDetail({ clientId, onClose }: { clientId: number; onClose: () => 
                       <span className="min-w-0 text-sm">
                         <span className="block break-words font-medium text-foreground">{p.packName}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {p.sessionsUsed} de {p.sessionsTotal} usadas · {p.remaining} pendientes · {formatEur(p.price)}{p.expiresAt ? ` · caduca ${fmtDate(p.expiresAt)}` : ""}
+                          {p.sessionsUsed} de {p.sessionsTotal} usadas · {p.remaining} pendientes{p.otherSite ? " · comprado en otra sede" : ` · ${formatEur(p.price)}`}{p.expiresAt ? ` · caduca ${fmtDate(p.expiresAt)}` : ""}
                         </span>
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5">

@@ -18,16 +18,16 @@ const logRead = (block: string) => (e: unknown) => opsLog("warn", "Home", "read_
 
 export const coreHomeRouter = router({
   /** Últimos movimientos reales de la empresa: clientes, oportunidades, presupuestos, pedidos, facturas y caja. */
-  recentActivity: staffProcedure.query(async () => ({ items: await recentActivity(8) })),
+  recentActivity: staffProcedure.query(async ({ ctx }) => ({ items: await recentActivity(8, { id: ctx.user.id, role: String(ctx.user.role) }) })),
   /** Cifras reales del Inicio (ventas de hoy y del mes, cobros, presupuestos, clientes y pedidos online). */
-  indicators: staffProcedure.query(async () => homeIndicators()),
+  indicators: staffProcedure.query(async ({ ctx }) => homeIndicators(Date.now(), { id: ctx.user.id, role: String(ctx.user.role) })),
   /**
    * Panel operativo de solicitudes y convocatorias (solo lectura, server/operationalPanelDb.ts). Solo administración,
    * como las convocatorias e inscripciones que resume; cada parte comprueba además su capacidad.
    */
   operations: adminProcedure.query(async () => operationalPanel()),
   /** Resumen del negocio por periodo (7/30/90 días de Madrid): cobros con serie, saldo por cobrar, solicitudes… */
-  summary: staffProcedure.input(period).query(async ({ input }) => homeSummary(input.days, Date.now(), logRead("summary"))),
+  summary: staffProcedure.input(period).query(async ({ ctx, input }) => homeSummary(input.days, Date.now(), logRead("summary"), { id: ctx.user.id, role: String(ctx.user.role) })),
   /** Pendientes propios del Inicio (cada uno abre su listado con el mismo filtro). */
   pending: staffProcedure.query(async () => homePending(Date.now(), logRead("pending"))),
   /** Agenda de los próximos 7 días, agrupada por producto (solo con catálogo). */

@@ -11,6 +11,7 @@ import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Label, Notice, PanelError, PanelLoading,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea,
 } from "./ui";
+import { EvaluationSection } from "./EvaluationSection";
 
 /** Texto escrito y sin guardar, por asistente. Vive fuera del componente: cambiar de pestaña lo desmonta. */
 const unsaved = new Map<GuideAssistant, { text: string; base: number }>();
@@ -166,6 +167,8 @@ export function GuidesTab() {
       </section>
 
       <Cases />
+
+      <EvaluationSection assistant={assistant} approvedVersion={data.approved?.content ? data.approved.version : null} draftVersion={saved ? version : null} />
     </div>
   );
 }

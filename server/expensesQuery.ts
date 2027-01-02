@@ -56,8 +56,8 @@ export function buildExpenseConditions(input: ExpenseFilters): SQL | undefined {
 }
 
 /** Página del listado y total del filtro (comportamiento histórico de `expenses.list`, con los filtros nuevos). */
-export async function listExpenses(db: any, input: ExpenseFilters & { limit: number; offset: number }) {
-  const where = buildExpenseConditions(input);
+export async function listExpenses(db: any, input: ExpenseFilters & { limit: number; offset: number }, visible?: SQL) {
+  const where = and(buildExpenseConditions(input), visible);
   const rows = await db
     .select()
     .from(expenses)
@@ -110,8 +110,8 @@ export type ExpensesSummary = {
   emailCount: number;
 };
 
-export async function summarizeExpenses(db: any, input: ExpenseFilters): Promise<ExpensesSummary> {
-  const where = buildExpenseConditions(input);
+export async function summarizeExpenses(db: any, input: ExpenseFilters, visible?: SQL): Promise<ExpensesSummary> {
+  const where = and(buildExpenseConditions(input), visible);
   const cols: Record<string, SQL> = {
     count: sql`CAST(COUNT(*) AS CHAR)`,
     total: sql`CAST(COALESCE(SUM(${expenses.amount}), 0) AS CHAR)`,

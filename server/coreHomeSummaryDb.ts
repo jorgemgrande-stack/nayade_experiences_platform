@@ -14,6 +14,7 @@ import { clients, leads, quotes, reservations } from "../drizzle/schema";
 import { getDb } from "./db";
 import { getCapabilityAccess } from "./_core/capabilities/access";
 import { notTestLead, notTestSql, queueIdsFrom, receivableInvoices, reservedTestEmailSql } from "./coreHomeQueuesDb";
+import { tpvSiteFilters } from "./tpvSiteAccess";
 import {
   periodRange,
   summarizeCollected,
@@ -49,12 +50,13 @@ async function guarded<T>(fn: () => Promise<Sourced<T>>, log: (e: unknown) => vo
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
-export async function homeSummary(days: HomePeriod, now = Date.now(), log: (e: unknown) => void = () => undefined): Promise<HomeSummary> {
+export async function homeSummary(days: HomePeriod, now = Date.now(), log: (e: unknown) => void = () => undefined, user: { id: number; role: string } | null = null): Promise<HomeSummary> {
   const period = periodRange(now, days);
   const empty: HomeSummary = { period, collected: null, receivable: null, requests: null, paidOrdersInProgress: null, awaitingQuotes: null, newClients: null, funnel: null };
   const db = await getDb();
   if (!db) return empty;
   const [orders, cash, inv, quo, cli, lea] = await Promise.all(["shop-orders", "bill-cash", "bill-invoices", "crm-quotes", "crm-contacts", "crm-leads"].map(allowed));
+  const own = await tpvSiteFilters(user);
   const fromDate = new Date(period.from);
   const notTestEmail = (col: SQL | { name: string }) => sql`NOT ${reservedTestEmailSql(col)}`;
   const queue = (key: Parameters<typeof queueIdsFrom>[1]) => queueIdsFrom(db, key, days, now).then((x) => x.length);
@@ -67,6 +69,7 @@ export async function homeSummary(days: HomePeriod, now = Date.now(), log: (e: u
           .from(reservations)
           .where(and(
             eq(reservations.status, "paid"),
+            own.reservation?.id(reservations.id),
             notTestSql(reservations.customerEmail, reservations.customerName),
             sql`((${reservations.paidAt} >= ${period.prevFrom} AND ${reservations.paidAt} < ${period.to}) OR (${reservations.paidAt} IS NULL AND ${reservations.createdAt} >= ${period.from} AND ${reservations.createdAt} < ${period.to}))`,
           ));
@@ -83,7 +86,7 @@ export async function homeSummary(days: HomePeriod, now = Date.now(), log: (e: u
       : null,
     inv
       ? guarded(async () => {
-        const open = await receivableInvoices(db);
+        const open = await receivableInvoices(db, own);
         return ok({ count: open.length, amount: open.reduce((s, i) => s + i.cents, 0) / 100 });
       }, log)
       : null,

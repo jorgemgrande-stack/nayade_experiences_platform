@@ -6,6 +6,8 @@ import { appendLog, cancelEntry, CANCEL_BY_PERSON } from "../paymentRevival";
 import { z } from "zod";
 import { companyName } from "../tenantBrand";
 import { router, publicProcedure, protectedProcedure, permissionProcedure } from "../_core/trpc";
+import { assertSalesSiteInput } from "../salesSiteGuard";
+import { tpvSiteFilters } from "../tpvSiteAccess";
 import { TRPCError } from "@trpc/server";
 import { assertModuleEnabled } from "../_core/flagGuard";
 import {
@@ -592,10 +594,15 @@ function emailSolicitudDocumentacion(fullName: string, requestId: number, adminT
 }
 // --- Admin procedure helper ---------------------------------------------------
 
-const adminProcedure = permissionProcedure("crm.reservations.manage", ["admin"]).use(async ({ ctx, next }) => {
+const adminProcedure = permissionProcedure("crm.reservations.manage", ["admin"]).use(async ({ ctx, path, getRawInput, next }) => {
   await assertModuleEnabled("cancellations_module_enabled");
+  // Varias sedes: lo nacido de una venta de caja de otra sede no se consulta ni se toca
+  await assertSalesSiteInput(ctx.user, path, await getRawInput());
   return next({ ctx });
 });
+
+/** Lo visible según las sedes del usuario. */
+const ownRequests = (user: { id: number; role: unknown }) => tpvSiteFilters({ id: user.id, role: String(user.role) });
 
 // --- Router -------------------------------------------------------------------
 
@@ -765,8 +772,10 @@ export const cancellationsRouter = router({
         offset: z.number().default(0),
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const own = await ownRequests(ctx.user);
       const conditions = [];
+      if (own.requests) conditions.push(own.requests);
 
       if (input.search) {
         conditions.push(
@@ -837,11 +846,11 @@ export const cancellationsRouter = router({
       // KPIs — agregados en BD con COUNT GROUP BY, sin cargar toda la tabla en memoria
       const [kpiByOpStatus, kpiByResStatus, kpiByFinStatus] = await Promise.all([
         db.select({ status: cancellationRequests.operationalStatus, count: sql<number>`COUNT(*)` })
-          .from(cancellationRequests).groupBy(cancellationRequests.operationalStatus),
+          .from(cancellationRequests).where(own.requests).groupBy(cancellationRequests.operationalStatus),
         db.select({ status: cancellationRequests.resolutionStatus, count: sql<number>`COUNT(*)` })
-          .from(cancellationRequests).groupBy(cancellationRequests.resolutionStatus),
+          .from(cancellationRequests).where(own.requests).groupBy(cancellationRequests.resolutionStatus),
         db.select({ status: cancellationRequests.financialStatus, count: sql<number>`COUNT(*)` })
-          .from(cancellationRequests).groupBy(cancellationRequests.financialStatus),
+          .from(cancellationRequests).where(own.requests).groupBy(cancellationRequests.financialStatus),
       ]);
       const opCount = (s: string) => Number(kpiByOpStatus.find(r => r.status === s)?.count ?? 0);
       const resCount = (s: string) => Number(kpiByResStatus.find(r => r.status === s)?.count ?? 0);
@@ -1637,7 +1646,8 @@ export const cancellationsRouter = router({
 
   // -- Contadores para sidebar badge ------------------------------------------
   getCounters: adminProcedure
-    .query(async () => {
+    .query(async ({ ctx }) => {
+      const own = await ownRequests(ctx.user);
       const rows = await db
         .select({
           status: cancellationRequests.operationalStatus,
@@ -1645,6 +1655,7 @@ export const cancellationsRouter = router({
           totalRefundable: sql<number>`COALESCE(SUM(CAST(resolved_amount AS DECIMAL(10,2))), 0)`,
         })
         .from(cancellationRequests)
+        .where(own.requests)
         .groupBy(cancellationRequests.operationalStatus);
       const get = (s: string) => Number(rows.find(r => r.status === s)?.count ?? 0);
       const val = (s: string) => Number(rows.find(r => r.status === s)?.totalRefundable ?? 0);
@@ -1835,7 +1846,8 @@ export const cancellationsRouter = router({
   // -- Buscar reservas para vinculación (admin) ---------------------------------
   searchReservations: adminProcedure
     .input(z.object({ query: z.string().min(1) }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const own = await ownRequests(ctx.user);
       const q = `%${input.query}%`;
       const rows = await db
         .select({
@@ -1852,6 +1864,7 @@ export const cancellationsRouter = router({
         .where(
           and(
             sql`${reservations.status} != 'cancelled'`,
+            own.reservation?.id(reservations.id),
             or(
               like(reservations.reservationNumber, q),
               like(reservations.customerName, q),
@@ -1951,7 +1964,8 @@ export const cancellationsRouter = router({
   // -- GESTIÓN DE BONOS -----------------------------------------------------
 
   getVoucherCounters: adminProcedure
-    .query(async () => {
+    .query(async ({ ctx }) => {
+      const own = await ownRequests(ctx.user);
       const rows = await db
         .select({
           status: compensationVouchers.status,
@@ -1959,6 +1973,7 @@ export const cancellationsRouter = router({
           totalValue: sql<number>`SUM(CAST(value AS DECIMAL(10,2)))`,
         })
         .from(compensationVouchers)
+        .where(own.requests ? sql`${compensationVouchers.requestId} IN (SELECT ${cancellationRequests.id} FROM ${cancellationRequests} WHERE ${own.requests})` : undefined)
         .groupBy(compensationVouchers.status);
 
       const cnt = (s: string) => Number(rows.find(r => r.status === s)?.count ?? 0);
@@ -1980,7 +1995,8 @@ export const cancellationsRouter = router({
       search: z.string().optional(),
       limit: z.number().default(100),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const own = await ownRequests(ctx.user);
       const conditions: ReturnType<typeof eq>[] = [];
       if (input.status !== "all") {
         conditions.push(eq(compensationVouchers.status, input.status as "generado" | "enviado" | "canjeado" | "caducado" | "anulado"));
@@ -2010,7 +2026,7 @@ export const cancellationsRouter = router({
         .leftJoin(cancellationRequests, eq(cancellationRequests.id, compensationVouchers.requestId))
         .leftJoin(reservations, eq(reservations.id, cancellationRequests.linkedReservationId))
         .leftJoin(discountCodes, eq(discountCodes.compensationVoucherId, compensationVouchers.id))
-        .where(conditions.length ? and(...conditions) : undefined)
+        .where(and(...conditions, own.requests))
         .orderBy(desc(compensationVouchers.issuedAt))
         .limit(input.limit);
 
@@ -2278,6 +2294,9 @@ export const cancellationsRouter = router({
         .select({ id: reservations.id, reservationNumber: reservations.reservationNumber, status: reservations.status })
         .from(reservations)
         .where(inArray(reservations.reservationNumber, input.reservationNumbers));
+
+      // Todas deben ser de sus sedes antes de escribir nada
+      for (const r of rows) await assertSalesSiteInput(ctx.user, "cancellations.cancelReservationDirect", { reservationId: r.id });
 
       const toCancel = rows.filter(r => r.status !== "cancelled");
       // Origen anotado en todas las pedidas (también las que ya estaban anuladas por abandono)

@@ -9,6 +9,7 @@
 
 import { z } from "zod";
 import { router, permissionProcedure } from "../_core/trpc";
+import { assertSaleSiteAccess, tpvSiteFilters } from "../tpvSiteAccess";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import {
@@ -73,12 +74,14 @@ const METHOD_LABELS: Record<string, string> = {
 
 // ─── Core function ───────────────────────────────────────────────────────────
 
-export async function getDailyControlCenter(date: string) {
+/** `user` null = toda la empresa (avisos a la dirección); con usuario, lo de sus sedes. */
+export async function getDailyControlCenter(date: string, user: { id: number; role: string } | null) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Formato de fecha inválido (YYYY-MM-DD)" });
   }
 
   const yesterday = offsetDate(date, -1);
+  const own = await tpvSiteFilters(user);
 
   // Reservations auto-created by createSale are already counted via tpv_sales.
   // Exclude them from all reservations aggregations to avoid double-counting.
@@ -128,7 +131,8 @@ export async function getDailyControlCenter(date: string) {
     }).from(tpvSales).where(
       and(
         eq(tpvSales.serviceDate, date),
-        sql`${tpvSales.status} = 'paid'`
+        sql`${tpvSales.status} = 'paid'`,
+        own.sale,
       )
     ),
 
@@ -176,7 +180,8 @@ export async function getDailyControlCenter(date: string) {
       .where(
         and(
           eq(tpvSales.serviceDate, date),
-          sql`${tpvSales.status} = 'paid'`
+          sql`${tpvSales.status} = 'paid'`,
+          own.sale,
         )
       )
       .groupBy(tpvSaleItems.productName)
@@ -224,7 +229,7 @@ export async function getDailyControlCenter(date: string) {
       sellerName:   tpvSales.sellerName,
       paidAt:       tpvSales.paidAt,
     }).from(tpvSales)
-      .where(eq(tpvSales.serviceDate, date))
+      .where(and(eq(tpvSales.serviceDate, date), own.sale))
       .orderBy(desc(tpvSales.createdAt))
       .limit(200),
 
@@ -239,7 +244,8 @@ export async function getDailyControlCenter(date: string) {
         and(
           eq(tpvSales.serviceDate, date),
           eq(tpvSalePayments.status, "completed"),
-          sql`${tpvSales.status} = 'paid'`
+          sql`${tpvSales.status} = 'paid'`,
+          own.sale,
         )
       )
       .groupBy(tpvSalePayments.method),
@@ -251,7 +257,8 @@ export async function getDailyControlCenter(date: string) {
     }).from(tpvSales).where(
       and(
         eq(tpvSales.serviceDate, date),
-        sql`${tpvSales.status} IN ('cancelled','refunded')`
+        sql`${tpvSales.status} IN ('cancelled','refunded')`,
+        own.sale,
       )
     ),
 
@@ -287,7 +294,8 @@ export async function getDailyControlCenter(date: string) {
     }).from(tpvSales).where(
       and(
         eq(tpvSales.serviceDate, yesterday),
-        sql`${tpvSales.status} = 'paid'`
+        sql`${tpvSales.status} = 'paid'`,
+        own.sale,
       )
     ),
 
@@ -580,7 +588,7 @@ export type CashEvent = {
   status?: string | null;
 };
 
-export async function getCashFlowDay(date: string) {
+export async function getCashFlowDay(date: string, user: { id: number; role: string }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Formato de fecha inválido (YYYY-MM-DD)" });
   }
@@ -590,6 +598,7 @@ export async function getCashFlowDay(date: string) {
   const end = madridEndOfDayUtc(date);
   const startMs = start.getTime();
   const endMs = end.getTime();
+  const own = await tpvSiteFilters(user);
 
   // bigint timestamps (paidAt, createdAt) — comparamos en ms
   // Date timestamps (processedAt, issuedAt) — comparamos con Date objects
@@ -616,6 +625,7 @@ export async function getCashFlowDay(date: string) {
         gte(reservations.paidAt, startMs),
         lt(reservations.paidAt, endMs),
         sql`${reservations.status} = 'paid'`,
+        own.reservation?.id(reservations.id),
       )
     ),
 
@@ -631,6 +641,7 @@ export async function getCashFlowDay(date: string) {
         gte(tpvSales.paidAt, startMs),
         lt(tpvSales.paidAt, endMs),
         sql`${tpvSales.status} = 'paid'`,
+        own.sale,
       )
     ),
 
@@ -647,6 +658,8 @@ export async function getCashFlowDay(date: string) {
         eq(transactions.type, "reembolso"),
         gte(transactions.processedAt, start),
         lt(transactions.processedAt, end),
+        own.reservation?.id(transactions.reservationId),
+        own.reservation?.sale(transactions.tpvSaleId),
       )
     ),
 
@@ -664,6 +677,7 @@ export async function getCashFlowDay(date: string) {
         gte(reservations.updatedAt, startMs),
         lt(reservations.updatedAt, endMs),
         eq(reservations.status, "cancelled"),
+        own.reservation?.id(reservations.id),
       )
     ),
 
@@ -678,6 +692,8 @@ export async function getCashFlowDay(date: string) {
       and(
         gte(invoices.issuedAt, start),
         lt(invoices.issuedAt, end),
+        own.reservation?.id(invoices.reservationId),
+        own.reservation?.invoice(invoices.id),
       )
     ),
 
@@ -693,6 +709,7 @@ export async function getCashFlowDay(date: string) {
       and(
         gte(cashMovements.createdAt, startMs),
         lt(cashMovements.createdAt, endMs),
+        own.session?.(cashMovements.sessionId),
       )
     ),
   ]);
@@ -811,14 +828,14 @@ export type CashFlowDayData = Awaited<ReturnType<typeof getCashFlowDay>>;
 export const dailyControlRouter = router({
   get: dailyControlProc
     .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida") }))
-    .query(async ({ input }) => {
-      return getDailyControlCenter(input.date);
+    .query(async ({ input, ctx }) => {
+      return getDailyControlCenter(input.date, { id: ctx.user.id, role: String(ctx.user.role) });
     }),
 
   getCashFlow: dailyControlProc
     .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida") }))
-    .query(async ({ input }) => {
-      return getCashFlowDay(input.date);
+    .query(async ({ input, ctx }) => {
+      return getCashFlowDay(input.date, { id: ctx.user.id, role: String(ctx.user.role) });
     }),
 
   /**
@@ -835,6 +852,11 @@ export const dailyControlRouter = router({
     .mutation(async ({ input, ctx }) => {
       // Inventario (Business): las unidades vendidas se reponen una sola vez (sin inventario, no hace nada)
       const stockActor = { id: ctx.user?.id ?? null, name: ctx.user?.name ?? null };
+      // Varias sedes: anular una venta de caja (directamente o por su reserva) exige trabajar en su sede
+      const saleIds = input.type === "tpv"
+        ? [input.id]
+        : (await db.select({ id: tpvSales.id }).from(tpvSales).where(eq(tpvSales.reservationId, input.id))).map((s) => s.id);
+      for (const saleId of saleIds) await assertSaleSiteAccess({ id: ctx.user.id, role: String(ctx.user.role) }, saleId);
       if (input.type === "tpv") {
         await cancelTpvSale(input.id, stockActor);
       } else {

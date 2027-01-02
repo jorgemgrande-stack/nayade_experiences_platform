@@ -6,6 +6,7 @@
  * reglas, campañas, ajustes, anulaciones y acciones: solo administración. La emisión por compras y su anulación están
  * en server/loyaltyDb.ts (TPV, tienda online y anulaciones).
  */
+import { foreignSaleIds } from "../tpvSiteAccess";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
@@ -194,12 +195,14 @@ export const loyaltyRouter = router({
     }),
 
   /** Monedero e historial de un cliente (aplica antes la caducidad pendiente). */
-  wallet: staffProcedure.input(z.object({ clientId: id })).query(async ({ input }) => {
+  wallet: staffProcedure.input(z.object({ clientId: id })).query(async ({ ctx, input }) => {
     await assertLoyalty(false);
     if (await assertLoyalty(true).then(() => true, () => false)) await expireWallet(input.clientId);
     const w = await walletOf(input.clientId);
     if (!w) throw new TRPCError({ code: "NOT_FOUND", message: "Cliente no encontrado" });
-    return { wallet: w, ledger: await clientLedger(input.clientId) };
+    const hidden = new Set(await foreignSaleIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+    const ledger = await clientLedger(input.clientId);
+    return { wallet: w, ledger: ledger.filter((l) => !(l.sourceType === "tpv_sale" && hidden.has(Number(l.sourceId)))) };
   }),
 
   searchClients: staffProcedure.input(z.object({ q: z.string().trim().min(2).max(120) })).query(async ({ input }) => {

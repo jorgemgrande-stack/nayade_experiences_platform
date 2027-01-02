@@ -9,7 +9,7 @@
  *  - Essential (sin `multi-site`): una sola sede, sin filtros ni asignaciones; todo funciona exactamente igual.
  */
 import { TRPCError } from "@trpc/server";
-import { eq, isNull, or, type SQL } from "drizzle-orm";
+import { eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { MySqlColumn } from "drizzle-orm/mysql-core";
 import { userSites } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
@@ -216,4 +216,35 @@ export async function userMayUseSite(user: { id: number; role: string }, stored:
   const scope = await userSiteScope(user);
   if (!scope) return true;
   return userWorksAtSite(scope, siteOfStored(stored, stored ? "" : (await companySites()).primarySiteId));
+}
+
+export const OTHER_SITE_MESSAGE = "Esta caja es de una sede en la que no trabajas";
+
+/** Exige que el usuario trabaje en la sede del dato (valor guardado, NULL = principal). */
+export async function assertUserSite(user: { id: number; role: string }, stored: string | null, message = OTHER_SITE_MESSAGE): Promise<void> {
+  if (!(await userMayUseSite(user, stored))) throw new TRPCError({ code: "FORBIDDEN", message });
+}
+
+/** Sedes a las que hay que acotar un listado (`null` = sin acotar). */
+export type SiteRestriction = { siteIds: string[]; includesPrimary: boolean } | null;
+
+export async function userSiteRestriction(user: { id: number; role: string }): Promise<SiteRestriction> {
+  const scope = await userSiteScope(user);
+  if (!scope) return null;
+  return { siteIds: scope, includesPrimary: scope.includes((await companySites()).primarySiteId) };
+}
+
+/** Condición SQL de una restricción sobre una columna `site_id` (NULL = principal). */
+export function siteRestrictionSql(column: SQLWrapper, r: NonNullable<SiteRestriction>): SQL {
+  const own = sql`${column} IN (${sql.join(r.siteIds.map((s) => sql`${s}`), sql`, `)})`;
+  return r.includesPrimary ? sql`(${column} IS NULL OR ${own})` : own;
+}
+
+/** Los cambios que afectan a toda la empresa exigen trabajar en todas sus sedes activas. */
+export async function assertAllSites(user: { id: number; role: string }): Promise<void> {
+  const scope = await userSiteScope(user);
+  if (!scope) return;
+  if ((await companySites()).sites.some((s) => s.status === "active" && !scope.includes(s.siteId))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Este ajuste afecta a toda la empresa: solo puede cambiarlo quien trabaja en todas las sedes" });
+  }
 }

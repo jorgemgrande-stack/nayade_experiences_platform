@@ -13,7 +13,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, adminrestProcedure, permissionProcedure, router } from "../_core/trpc";
 import { getRestaurantsByUser } from "../restaurantsDb";
-import { companySites, resolveSiteFilter } from "../sitesDb";
+import { companySites, resolveSiteFilter, userMayUseSite, userSiteRestriction } from "../sitesDb";
+import { foreignReservationIds } from "../tpvSiteAccess";
 import { getSdkRuntime } from "../sdk";
 import { careReport, csvEuros, restaurantReport, skiReport, toCsv, travelReport } from "./aggregate";
 import * as store from "./store";
@@ -25,6 +26,16 @@ const period = z
   .refine((p) => (Date.parse(`${p.to}T00:00:00Z`) - Date.parse(`${p.from}T00:00:00Z`)) / 86_400_000 <= 366, "El periodo máximo es de un año");
 
 const pctCsv = (bp: number) => (bp / 100).toFixed(2).replace(".", ",");
+
+type User = { id: number; role: unknown };
+const asUser = (user: User) => ({ id: user.id, role: String(user.role) });
+
+/** La sede pedida, acotada siempre a las sedes de la persona. */
+async function siteFor(user: User, siteId: string | undefined): Promise<store.SiteFilter> {
+  const site = await resolveSiteFilter(siteId);
+  const own = await userSiteRestriction(asUser(user));
+  return own ? { ...(site ?? { siteId: null, isPrimary: false }), own } : site;
+}
 
 // ─── Restaurant Net ───────────────────────────────────────────────────────────
 
@@ -39,7 +50,7 @@ async function restaurantScope(user: { id: number; role: string }, restaurantId:
 }
 
 async function restaurant(input: z.infer<typeof period> & { restaurantId?: number }, user: { id: number; role: string }) {
-  const site = await resolveSiteFilter(input.siteId);
+  const site = await siteFor(user, input.siteId);
   const d = await store.restaurantData(input, site, await restaurantScope(user, input.restaurantId));
   return restaurantReport(d.orders, d.items, d.sla);
 }
@@ -70,17 +81,17 @@ export const restaurantReportsRouter = router({
 
 const careProc = permissionProcedure("settings.manage", ["admin"]);
 
-async function care(input: z.infer<typeof period>) {
-  const site = await resolveSiteFilter(input.siteId);
-  return careReport(await store.careData(input, site));
+async function care(input: z.infer<typeof period>, user: User) {
+  const site = await siteFor(user, input.siteId);
+  return careReport(await store.careData(input, site, await foreignReservationIds(asUser(user))));
 }
 
 export const careReportsRouter = router({
-  report: careProc.input(period).query(({ input }) => care(input)),
+  report: careProc.input(period).query(({ input, ctx }) => care(input, ctx.user)),
   csv: careProc
     .input(period.and(z.object({ section: z.enum(["ocupacion", "tratamientos", "bonos"]) })))
-    .query(async ({ input }) => {
-      const r = await care(input);
+    .query(async ({ input, ctx }) => {
+      const r = await care(input, ctx.user);
       const rowsOf = {
         ocupacion: () => r.occupancy.map((o) => ({ Recurso: o.name, Tipo: o.type, Franjas: o.slots, "Minutos ofrecidos": o.offeredMinutes, "Minutos reservados": o.bookedMinutes, "Ocupación (%)": pctCsv(o.occupancyBp) })),
         tratamientos: () => r.byTreatment.map((t) => ({ Tratamiento: t.name, Citas: t.appointments, Personas: t.people, "Ingresos (€)": csvEuros(t.revenueCents) })),
@@ -94,9 +105,10 @@ export const careReportsRouter = router({
 
 const skiInput = period.and(z.object({ siteId: z.string().min(1).max(63) }));
 
-async function ski(input: { from: string; to: string; siteId: string }) {
+async function ski(input: { from: string; to: string; siteId: string }, user: User) {
   // Ski Net trabaja siempre por sede (también la principal, sin exigir varias sedes): la sede ha de ser de la empresa
   if (!(await companySites()).sites.some((x) => x.siteId === input.siteId)) throw new TRPCError({ code: "BAD_REQUEST", message: "Sede no válida" });
+  if (!(await userMayUseSite(asUser(user), input.siteId))) throw new TRPCError({ code: "FORBIDDEN", message: "No trabajas en esa sede" });
   const gate = getSdkRuntime().gate;
   const [school, rental] = await Promise.all([
     gate.status("ski_school", { write: false, siteId: input.siteId }),
@@ -108,11 +120,11 @@ async function ski(input: { from: string; to: string; siteId: string }) {
 }
 
 export const skiReportsRouter = router({
-  report: adminProcedure.input(skiInput).query(({ input }) => ski(input as { from: string; to: string; siteId: string })),
+  report: adminProcedure.input(skiInput).query(({ input, ctx }) => ski(input as { from: string; to: string; siteId: string }, ctx.user)),
   csv: adminProcedure
     .input(skiInput.and(z.object({ section: z.enum(["productos", "profesores", "material", "taller"]) })))
-    .query(async ({ input }) => {
-      const r = await ski(input as { from: string; to: string; siteId: string });
+    .query(async ({ input, ctx }) => {
+      const r = await ski(input as { from: string; to: string; siteId: string }, ctx.user);
       const rowsOf = {
         productos: () => r.byProduct.map((p) => ({ Producto: p.product, Nivel: p.level, Sesiones: p.sessions, Alumnos: p.participants })),
         profesores: () => r.byInstructor.map((p) => ({ Profesor: p.name, Sesiones: p.sessions, Completadas: p.completed, Horas: String(p.hours).replace(".", ",") })),
@@ -125,17 +137,17 @@ export const skiReportsRouter = router({
 
 // ─── Travel Net ───────────────────────────────────────────────────────────────
 
-async function travel(input: z.infer<typeof period>) {
-  const site = await resolveSiteFilter(input.siteId);
+async function travel(input: z.infer<typeof period>, user: User) {
+  const site = await siteFor(user, input.siteId);
   return travelReport({ ...(await store.travelData(input, site)), now: Date.now() });
 }
 
 export const travelReportsRouter = router({
-  report: adminProcedure.input(period).query(({ input }) => travel(input)),
+  report: adminProcedure.input(period).query(({ input, ctx }) => travel(input, ctx.user)),
   csv: adminProcedure
     .input(period.and(z.object({ section: z.enum(["estados", "proveedores", "meses", "operaciones"]) })))
-    .query(async ({ input }) => {
-      const r = await travel(input);
+    .query(async ({ input, ctx }) => {
+      const r = await travel(input, ctx.user);
       const money = (x: { services: number; sellingCents: number; netCents: number; marginCents: number; marginBp: number; commissionCents: number }) => ({
         Servicios: x.services, "Venta (€)": csvEuros(x.sellingCents), "Coste (€)": csvEuros(x.netCents), "Margen (€)": csvEuros(x.marginCents), "Margen (%)": pctCsv(x.marginBp), "Comisiones (€)": csvEuros(x.commissionCents),
       });

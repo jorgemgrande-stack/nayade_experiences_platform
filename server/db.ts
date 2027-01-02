@@ -1,4 +1,4 @@
-import { eq, desc, and, like, sql, isNull, inArray, or, lt } from "drizzle-orm";
+import { eq, desc, and, like, sql, isNull, inArray, or, lt, type SQL } from "drizzle-orm";
 import { mediaUrlForOutput } from "../shared/studio/mediaUrl";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
@@ -1318,10 +1318,10 @@ export async function updateReservationPayment(
   return { affectedRows: (result[0] as { affectedRows: number }).affectedRows ?? 0 };
 }
 
-export async function getAllReservations(params: { status?: string; channel?: string; limit?: number; offset?: number }) {
+export async function getAllReservations(params: { status?: string; channel?: string; limit?: number; offset?: number }, visible?: SQL) {
   const db = await getDb();
   if (!db) return [];
-  const conditions: any[] = [];
+  const conditions: any[] = visible ? [visible] : [];
   if (params.status) conditions.push(eq(reservations.status, params.status as any));
   if (params.channel) conditions.push(eq(reservations.channel, params.channel as any));
   return db.select().from(reservations)
@@ -2257,10 +2257,10 @@ export async function listReavExpedients(filters?: {
   fiscalStatus?: string;
   operativeStatus?: string;
   agentId?: number;
-}) {
+}, visible?: SQL) {
   const db = await getDb();
   if (!db) return [];
-  const conditions = [];
+  const conditions: SQL[] = visible ? [visible] : [];
   if (filters?.fiscalStatus) conditions.push(eq(reavExpedients.fiscalStatus, filters.fiscalStatus as any));
   if (filters?.operativeStatus) conditions.push(eq(reavExpedients.operativeStatus, filters.operativeStatus as any));
   if (filters?.agentId) conditions.push(eq(reavExpedients.agentId, filters.agentId));

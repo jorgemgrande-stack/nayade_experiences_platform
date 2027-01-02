@@ -10,6 +10,7 @@ import { getDb } from "./db";
 import { getCapabilityAccess } from "./_core/capabilities/access";
 import { periodRange, HOME_PERIODS, type HomePeriod } from "../shared/coreHomeSummary";
 import { HOME_QUEUES, TEST_NAME_PREFIX, type HomeQueueKey } from "../shared/homeQueues";
+import type { SiteFilters } from "./tpvSiteAccess";
 
 export const homeQueueInput = z.object({
   key: z.enum(HOME_QUEUES),
@@ -66,13 +67,15 @@ type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 const ids = (rows: Array<{ id: number }>) => rows.map((r) => Number(r.id));
 
 /** Facturas con saldo: emitidas, sin pedido cobrado y con importe pendiente después de sus abonos. */
-export async function receivableInvoices(db: Db): Promise<Array<{ id: number; cents: number }>> {
+export async function receivableInvoices(db: Db, own?: SiteFilters): Promise<Array<{ id: number; cents: number }>> {
   const pending = await db
     .select({ id: invoices.id, total: invoices.total })
     .from(invoices)
     .where(and(
       inArray(invoices.status, ["generada", "enviada"]),
       eq(invoices.invoiceType, "factura"),
+      own?.reservation?.id(invoices.reservationId),
+      own?.reservation?.invoice(invoices.id),
       notTestSql(invoices.clientEmail, invoices.clientName),
       sql`NOT EXISTS (SELECT 1 FROM ${reservations} WHERE ${reservations.status} = 'paid' AND (${reservations.id} = ${invoices.reservationId} OR ${reservations.invoiceId} = ${invoices.id}))`,
     ));
