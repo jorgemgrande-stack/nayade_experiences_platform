@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { gradientCss, stopColor } from "../shared/studio/layers";
+import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
 const text = (extra: object = {}) => ({ id: "b1", type: "text", data: { title: "A", body: "x" }, ...extra });
 
@@ -15,5 +16,13 @@ describe("transparencia por parada en degradados de capa", () => {
     expect(stopColor("var(--primary)", undefined)).toBe("var(--primary)");
     expect(gradientCss("radial", stopColor("#112233", 50), stopColor("#112233", 0), 0, 50, 50))
       .toBe("radial-gradient(circle at 50% 50%, color-mix(in srgb, #112233 50%, transparent), color-mix(in srgb, #112233 0%, transparent))");
+  });
+});
+
+describe("no recortar el bloque", () => {
+  it("solo guarda `true`", () => {
+    const [b] = normalizeBlocks([text({ unclip: true })]);
+    expect((rowToBlock(blockToRowData(b)) as { unclip?: boolean }).unclip).toBe(true);
+    for (const v of [false, "true", 1]) expect("unclip" in normalizeBlocks([text({ unclip: v })])[0]).toBe(false);
   });
 });

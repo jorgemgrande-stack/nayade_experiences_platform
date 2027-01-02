@@ -143,6 +143,11 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Capas de fondo")}</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Capas extra sobre el fondo del bloque y detrás del contenido. La primera queda abajo; máximo 5.")}</p>
       <LayerListEditor layers={layers} onChange={set} />
+      <label className="flex items-start gap-1.5 text-xs">
+        <input type="checkbox" checked={!!block.unclip} className="mt-0.5 accent-primary" data-layers-unclip
+          onChange={(e) => update((b) => { const { unclip: _old, ...rest } = b as PageBlock; return (e.target.checked ? { ...rest, unclip: true } : rest) as PageBlock; }, `${block.id}:unclip`)} />
+        <span>{tx("No recortar lo que sobresale del bloque")}<span className="block text-muted-foreground">{tx("Las sombras, halos y piezas superpuestas se ven fuera del bloque; las capas y la foto de fondo se siguen recortando.")}</span></span>
+      </label>
     </section>
   );
 }

@@ -3746,6 +3746,11 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
     bg.cls = cn(bg.cls, "relative isolate overflow-hidden");
     bg.layers = <>{bg.layers}<ExtraLayers layers={block.layers} /></>;
   }
+  // «No recortar el bloque»: el recorte pasa del bloque a una caja que solo contiene las capas y la foto
+  if (block.unclip && bg.layers) {
+    bg.cls = cn(bg.cls, "overflow-visible");
+    bg.layers = <div aria-hidden data-layers-clip className="pointer-events-none absolute inset-0 overflow-hidden" style={{ borderRadius: "inherit" }}>{bg.layers}</div>;
+  }
   // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
   if (s.tone !== "auto" || s.textColor || s.accentColor) {
     const base = s.tone === "dark" ? DARK_INNER : s.tone === "light" ? LIGHT_COLOR_INNER : bg.inner;
@@ -3786,7 +3791,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   return (
     <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
       {css && <style>{css}</style>}
-      <div className={cn("overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
+      <div className={cn(!block.unclip && "overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
         {body}
       </div>
     </div>
