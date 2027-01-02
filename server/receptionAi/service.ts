@@ -56,6 +56,7 @@ import {
 import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
 import { ReceptionNotInstalled } from "./store";
+import { spokenEmail, spokenPhone } from "../../shared/spokenData";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
 
@@ -279,6 +280,15 @@ const UNCONFIRMED = "DATOS SIN CONFIRMAR, solicitud no registrada.";
 /** Los datos de contacto que dio el cliente, en el texto de la solicitud: si el CRM ya tiene ese lead, su ficha no cambia. */
 const contactData = (name: string, phone: string | null, email: string | null): string =>
   ` · Datos de contacto: ${[name, phone, email].filter(Boolean).join(", ")}`;
+
+/** Qué falta de un correo a medias: se pide solo esa parte, sin dar el dato por bueno. */
+const missingEmailPart = (email: string): string => {
+  const [local, domain, ...rest] = email.split("@");
+  if (domain === undefined) return "falta la arroba y lo que va detrás";
+  if (!local) return "falta lo que va antes de la arroba";
+  if (!rest.length && !/\.[^.\s]{2,}$/.test(domain)) return "falta lo que va detrás de la arroba, con su terminación";
+  return "no tiene forma de correo";
+};
 
 const argInt = (a: Record<string, unknown>, k: string) => {
   const n = Number(a[k]);
@@ -698,20 +708,23 @@ export class ReceptionService {
       const isCallback = !!intent.callback;
       if (isCallback ? !settings.callbackEnabled : !settings.leadEnabled) return "Ese tipo de solicitud no está disponible. Indica al cliente el horario del equipo.";
       const nombre = argStr(a, "nombre", 160);
-      const phoneRaw = argStr(a, "telefono", 40);
-      // Sin teléfono en una devolución: «llámame a este mismo número», que da la red y no hay que leerlo
-      const sameNumber = isCallback && !phoneRaw ? requestPhone(turn.caller ?? null) : null;
+      const saidPhone = argStr(a, "telefono", 200);
+      const phoneRaw = saidPhone ? spokenPhone(saidPhone) : null;
+      // Sin teléfono en una devolución, o si autoriza «este mismo número»: lo da la red y no hay que leerlo
+      const sameNumber = !phoneRaw && (isCallback || a.mismo_numero === true) ? requestPhone(turn.caller ?? null) : null;
       const phone = customerNumber(sameNumber ?? requestPhone(phoneRaw), ownNumbers);
       if (!nombre || !phone) {
         // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto
         if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", ...(nombre ? { customerName: nombre } : {}) });
-        return "Faltan datos: necesito el nombre y un teléfono completo de contacto (que no sea de la propia empresa; si no es español, con su prefijo). Pide solo lo que falte. La solicitud todavía no está registrada.";
+        const heardDigits = phoneRaw && !phone ? phoneRaw.replace(/\D/g, "").length : 0;
+        return `Faltan datos: necesito el nombre y un teléfono completo de contacto (que no sea de la propia empresa; si no es español, con su prefijo).${heardDigits > 0 && heardDigits < 9 ? ` Solo han llegado ${heardDigits} cifras: deja que termine y pide las que faltan.` : ""} Pide solo lo que falte. La solicitud todavía no está registrada.`;
       }
-      const emailRaw = argStr(a, "email", 190);
+      const saidEmail = argStr(a, "email", 400);
+      const emailRaw = saidEmail ? spokenEmail(saidEmail).slice(0, 190) : null;
       const email = emailRaw && EMAIL_RE.test(emailRaw) ? emailRaw.toLowerCase() : null;
       // Un correo mal dictado no se descarta en silencio
       // En una devolución el correo no hace falta: uno dudoso se deja fuera, nunca se completa
-      if (emailRaw && !email && !isCallback && a.sin_correo !== true) return "El correo no es válido: pide que lo deletree una vez, sin completarlo tú. Si no sale o prefiere no darlo, envía sin_correo=true. Todavía no está registrada.";
+      if (emailRaw && !email && !isCallback && a.sin_correo !== true) return `El correo no es válido (${missingEmailPart(emailRaw)}): pide solo eso, deletreado, sin completarlo tú. Si no sale o prefiere no darlo, envía sin_correo=true. Todavía no está registrada.`;
       if (!email && tipo === "presupuesto" && a.sin_correo !== true) return "Para el presupuesto pide el correo y que lo deletree. Si prefiere no darlo, vuelve a llamar con sin_correo=true. Todavía no está registrada.";
       // Confirmación exigida por el servidor: estos mismos datos tienen que haberse leído en un turno anterior, diga lo que
       // diga «confirmado». Quien aún tiene la herramienta antigua (sin ese campo) confirma repitiendo la petición

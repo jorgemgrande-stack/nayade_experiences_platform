@@ -542,6 +542,29 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(w2.store.convs[0].summary).toBe("Quería precios.");
     });
 
+    it("entiende datos dictados, y lo que está a medias no se da por bueno", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const say = async (args: Record<string, unknown>) => (await turn(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", motivo: "Precio", ...args })).results[0].result;
+      expect(await say({ telefono: "seis uno uno cero cero" })).toMatch(/Solo han llegado 5 cifras/);
+      expect(await say({ telefono: "611000111", email: "ana arroba ejemplo" })).toMatch(/detrás de la arroba, con su terminación/);
+      expect(await say({ telefono: "611000111", email: "ana punto prueba" })).toMatch(/falta la arroba/);
+      const said = { telefono: "seiscientos once cero cero cero ciento once", email: "ana punto prueba arroba gmail punto com" };
+      expect(await say(said)).toContain("teléfono 6 1 1, 0 0 0, 1 1 1; correo a n a punto p r u e b a arroba gmail punto com.");
+      expect(await say({ ...said, confirmado: true })).toMatch(/^Solicitud registrada/);
+      expect(w2.leads.map((l) => [l.phone, l.email])).toEqual([["+34611000111", "ana.prueba@gmail.com"]]);
+    });
+
+    it("con permiso usa el número desde el que llama también en un presupuesto, sin leerlo", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const from = { customer: { number: "+34611000222" } };
+      const args = { tipo: "presupuesto", nombre: "Ana Prueba", motivo: "Precio", sin_correo: true, mismo_numero: true };
+      expect((await turn(w2.svc, args, from)).results[0].result).toContain("pide un sí: nombre Ana Prueba.");
+      expect((await turn(w2.svc, { ...args, confirmado: true }, from)).results[0].result).toMatch(/^Solicitud registrada/);
+      expect(w2.leads[0].phone).toBe("+34611000222");
+    });
+
     it("respeta las opciones de la empresa y la recepcionista apagada", async () => {
       const w2 = world(undefined, connected);
       await w2.svc.saveSettings(input({ leadEnabled: false, callbackEnabled: false }), 1);
