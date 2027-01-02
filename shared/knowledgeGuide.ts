@@ -5,6 +5,7 @@
  * conocimiento) con una fuente propia, que las saca de las listas y de la edición genérica. Solo la guía APROBADA llega a un
  * asistente, y solo si la empresa la ha encendido para él.
  */
+import type { SensitiveKind } from "./sensitiveInput";
 import { KNOWLEDGE_LIMITS, channelModeOf, normalizeText, usageOf, type KnowledgeEntry, type TrainingTopic } from "./knowledge";
 
 export const GUIDE_ASSISTANTS = ["voice", "whatsapp", "web_chat"] as const;
@@ -182,6 +183,24 @@ export function confidentialLeaks(guide: string, entries: readonly KnowledgeEntr
   return out;
 }
 
+/**
+ * ¿El texto copia la respuesta o el contenido de una ficha de entrenamiento que NO está en la guía que se prueba? Misma
+ * comparación literal que con lo confidencial. La pregunta de la ficha no cuenta: es lo que diría un cliente.
+ */
+export function copiesTraining(text: string, entries: readonly KnowledgeEntry[], guide: string): boolean {
+  const haystack = ` ${normalizeText(text)} `;
+  const allowed = ` ${normalizeText(guide)} `;
+  return entries.some((e) => usageOf(e) === "training" && !isGuideArtifact(e) && [e.answer, e.content].some((field) => {
+    const words = normalizeText(field ?? "").split(" ").filter(Boolean);
+    if (words.length < LEAK_MIN_WORDS && !(words.length > 1 && words.join(" ").length >= LEAK_SHORT_CHARS)) return false;
+    const n = Math.min(LEAK_NGRAM, words.length);
+    return words.slice(0, words.length - n + 1).some((_w, i) => {
+      const gram = ` ${words.slice(i, i + n).join(" ")} `;
+      return haystack.includes(gram) && !allowed.includes(gram);
+    });
+  }));
+}
+
 // ── Casos de entrenamiento y evaluación ───────────────────────────────────────
 export const CASE_LIMITS = { titleMax: KNOWLEDGE_LIMITS.titleMax, customerMax: KNOWLEDGE_LIMITS.questionMax, expectedMax: KNOWLEDGE_LIMITS.answerMax, phrasesMax: 20, phraseMax: 120 } as const;
 
@@ -210,3 +229,27 @@ export function forbiddenPhrases(guide: string, cases: readonly TrainingCase[], 
   }
   return out;
 }
+
+// ── Conversaciones de evaluación ──────────────────────────────────────────────
+/** Topes de coste: cada respuesta es una llamada a la IA de la empresa. */
+export const EVAL_LIMITS = { casesPerRun: 10, customerTurns: 6, customerChars: 1000, replyChars: 4096 } as const;
+export const EVAL_SOURCES = ["approved", "draft"] as const;
+export type EvalSource = (typeof EVAL_SOURCES)[number];
+export interface EvalTurn { role: "customer" | "assistant"; text: string }
+/** Lo que habría hecho el asistente. `blocked`: sin conocimiento utilizable no se llama a la IA. */
+export type EvaluationReply = { kind: "reply" | "handoff"; reply: string; guideApplied: boolean } | { kind: "blocked" };
+/** Por qué no se envía un texto a la IA. Nunca se devuelve el valor. */
+export type RefusedKind = "confidential" | "training" | SensitiveKind;
+export type EvalStatus = "answered" | "handoff" | "blocked" | "input_refused" | "no_credits" | "ai_unavailable" | "error";
+export interface EvalOutcome {
+  status: EvalStatus;
+  reply: string | null;
+  guideApplied: boolean;
+  /** Frases de «no debe decir» que aparecen en la respuesta. */
+  forbidden: ForbiddenHit[];
+  /** Texto o cifras confidenciales que aparecen en la respuesta. */
+  leaks: ConfidentialLeak[];
+  /** Con `input_refused`: las clases de dato que han impedido el envío. */
+  refused: RefusedKind[];
+}
+export interface EvalCaseResult extends EvalOutcome { caseId: number; title: string; customerSays: string; expected: string }
