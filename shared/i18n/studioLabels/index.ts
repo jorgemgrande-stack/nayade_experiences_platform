@@ -60,6 +60,7 @@ import { STUDIO_DE_BORRADOR_CABECERA } from "./borradorCabecera";
 import { STUDIO_DE_MIGAS_CABECERA } from "./migasCabecera";
 import { STUDIO_DE_CAPAS_GEOMETRIA } from "./capasGeometria";
 import { STUDIO_DE_ESTABILIDAD_TIPOGRAFIA } from "./estabilidadTipografia";
+import { STUDIO_DE_CONVERSION_MODULOS } from "./conversionModulos";
 import { STUDIO_DE_PRECIOS_PRESENTACION } from "./preciosPresentacion";
 import { STUDIO_DE_CARRUSEL_PESTANAS } from "./carruselPestanas";
 
@@ -103,6 +104,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_BORRADOR_CABECERA,
   ...STUDIO_DE_CAPAS_GEOMETRIA,
   ...STUDIO_DE_ESTABILIDAD_TIPOGRAFIA,
+  ...STUDIO_DE_CONVERSION_MODULOS,
   ...STUDIO_DE_CARRUSEL_PESTANAS,
 };
 

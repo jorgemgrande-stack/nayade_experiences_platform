@@ -108,18 +108,22 @@ describe("018 fondo y caja del módulo", () => {
     expect(inner[1].style).toMatchObject({ border: "thin", radius: "l" });
     expect(() => normalizeBlocks(JSON.parse(JSON.stringify(out)))).not.toThrow();
   });
-  it("dentro de una columna no cabe otro nivel: se avisa y la caja del apartado no se pierde", () => {
+  it("apartados dentro de una columna: también se envuelven, sin perder el fondo", () => {
     const p = plan(acc({ style }), { nested: true });
-    expect(p.losses.map((l) => l.code)).toContain("rowsLook");
-    const first = p.blocks.find((x) => x.type === "section")!;
-    expect(first.style).toMatchObject({ ...style, border: "thin", radius: "l" });
+    expect(p.losses.map((l) => l.code)).not.toContain("rowsLook");
+    expect(p.blocks).toHaveLength(1);
+    expect(p.blocks[0].style).toMatchObject(style);
   });
-  it("Tarjetas con fondo: avisa de que la cabecera queda fuera", () => {
-    expect(codes(cards([card], {}, { style }))).toContain("headerLook");
-    expect(codes(cards())).not.toContain("headerLook");
+  it("Tarjetas con fondo: la cabecera queda dentro; si ya van en una columna, se avisa", () => {
+    const out = plan(cards([card], {}, { style })).blocks;
+    expect(out).toHaveLength(1);
+    expect(out[0].style).toMatchObject(style);
+    expect(codes(cards([card], {}, { style }))).not.toContain("headerLook");
+    expect(plan(cards([card], {}, { style }), { nested: true }).losses.map((l) => l.code)).toContain("headerLook");
   });
-  it("012/015: la pérdida de semántica se avisa antes", () => {
-    expect(codes(acc({}))).toContain("accordionSemantics");
+  it("012/015: los apartados convertidos siguen siendo desplegables; las pestañas avisan de su semántica", () => {
+    expect((plan(acc({})).blocks[0] as unknown as { data: { composition: string } }).data.composition).toBe("disclosure");
+    expect(codes(acc({}))).toEqual([]);
     expect(codes(block("tabs", { items: [{ label: "A", title: "A", text: "x" }] }))).toContain("tabsSemantics");
   });
 });

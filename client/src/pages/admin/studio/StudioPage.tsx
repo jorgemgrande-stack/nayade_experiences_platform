@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
+import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, SECTION_MAX_DEPTH, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
 import { writeCanvasText } from "@shared/studio/canvasText";
 import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/modules";
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
@@ -1950,8 +1950,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                         if (!check.ok) {
                           const r = check.reason;
                           toast.error(
-                            r.code === "flip" ? tx("No se ha convertido: las tarjetas «Anverso y reverso» no se pueden convertir sin pérdida (el reverso no tiene un bloque equivalente).")
-                            : r.code === "depth" ? tx("No se ha convertido: la composición necesita secciones dentro de secciones y este módulo ya está dentro de una columna o ventana; la página no se podría guardar. Sácalo primero a primer nivel.")
+                            r.code === "depth" ? tx("No se ha convertido: la composición necesita secciones dentro de secciones y este módulo ya está dentro de una columna o ventana; la página no se podría guardar. Sácalo primero a primer nivel.")
                             : r.code === "empty" ? tx("No se ha convertido: el módulo no tiene elementos.")
                             : r.code === "limit" ? tx("No se ha convertido: la composición necesita {after} bloques y la página pasaría de {current} a {total}, por encima del límite de {limit}. No se ha cambiado nada.", { after: r.after ?? 0, current: r.current ?? 0, total: r.total ?? 0, limit: r.limit ?? 0 })
                             : tx("No se ha convertido: este tipo de bloque no se puede convertir en composición."),
@@ -1971,6 +1970,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           toast.success(tx("Convertido en una composición ({n} bloques). Puedes deshacerlo.", { n: check.blocks.length }) + (check.notes.some((x) => x.code === "rows") ? " " + tx("Se ha repartido en varias filas (una sección por fila).") : ""), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
                         };
                         if (!check.losses.length) return apply();
+                        // El campo se nombra como en el inspector del módulo, no con su clave interna
+                        const defs = (moduleDef(selected.type)?.fields ?? []).flatMap((f) => (f.kind === "list" ? [f, ...f.fields] : [f]));
+                        const fieldName = (key: string) => { const f = defs.find((x) => x.key === key); return f ? tx(f.label) : key; };
                         const lines = check.losses.map((l) =>
                           l.code === "hiddenParts" ? tx("Las partes que has quitado no se vuelven a publicar: su texto guardado no pasa a la composición.")
                           : l.code === "overlayUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Texto sobre la foto» y no se incluyen.", { n: l.n ?? 0 })
@@ -1978,14 +1980,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "innerMeasure" ? tx("La medida interior «{field}» del módulo no se conserva.", { field: l.field ?? "" })
                           : l.code === "deviceCols" ? tx("Las columnas en tableta o móvil se aplican fila a fila: pueden quedar huecos.")
                           : l.code === "tabsSemantics" ? tx("Las pestañas convertidas son botones sueltos: sin flechas del teclado ni anuncio de pestaña para lectores de pantalla.")
-                          : l.code === "accordionSemantics" ? tx("Los apartados convertidos no anuncian si están abiertos o cerrados y pierden el indicador.")
-                          : l.code === "carousel" ? tx("Las tarjetas están en un carrusel: la composición las coloca en una rejilla.")
-                          : l.code === "horizontal" ? tx("Las tarjetas son horizontales (foto a un lado): la composición las apila (foto arriba).")
-                          : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
-                          : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })
+                          : l.code === "flipUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Anverso y reverso» y no se incluyen.", { n: l.n ?? 0 })
+                          : l.code === "carousel" ? tx("El carrusel tiene más de ocho tarjetas: la composición las coloca en una rejilla.")
+                          : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: fieldName(l.field ?? "") })
+                          : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: fieldName(l.field ?? "") })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
                           : l.code === "rowsLook" ? tx("El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el espaciado lateral y el ancho.")
-                          : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono superpuesto pasa a ser una imagen en la columna, sin su posición sobre la foto.", { n: l.n ?? 0 })
+                          : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono pasa a la columna de la tarjeta, sin su posición sobre la foto; si es un archivo de imagen, revisa su tamaño.", { n: l.n ?? 0 })
                           : l.code === "componentInst" ? tx("Los valores, filas y variante de la instancia del componente no se trasladan a los bloques libres.")
                           : l.code === "parts" ? tx("Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.")
                           : tx("El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente."));
@@ -2121,7 +2122,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                     <InteractionsEditor block={selected} blocks={blocks} targets={targets} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                     </>
                   }
-                  columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}
+                  columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) < SECTION_MAX_DEPTH - 1))}
                   onAddToColumn={(col, type) => addToColumn(selected.id, col, type)}
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
@@ -2451,7 +2452,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       <QuickInsert
         open={!!addAt}
         where={addAt ? destinationText(destinationOf(blocks, addAt)) : ""}
-        modules={addAt?.parent ? modules.filter((m) => !NOT_NESTABLE.includes(m.type) && m.type !== "section") : modules}
+        modules={addAt?.parent ? modules.filter((m) => !NOT_NESTABLE.includes(m.type) && (m.type !== "section" || (findBlock(blocks, addAt.parent!)?.depth ?? 0) < SECTION_MAX_DEPTH - 1)) : modules}
         saved={savedBlocks}
         onClose={() => setAddAt(null)}
         onPick={(payload) => {

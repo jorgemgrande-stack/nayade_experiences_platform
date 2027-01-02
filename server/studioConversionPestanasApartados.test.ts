@@ -45,26 +45,24 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     if (r && r.ok) expect(r.losses.map((l) => l.field)).toEqual(expect.arrayContaining(["layout", "numbered", "transition"]));
   });
 
-  it("apartados: cada uno se pliega y la primera abierta se mantiene", () => {
+  it("apartados: una sección de desplegables con un contenedor por apartado y el primero abierto", () => {
     const acc = withId(createBlock("accordion", { title: "Preguntas", items: [{ title: "P1", text: "R1" }, { title: "P2", text: "R2" }], firstOpen: "on" } as never) as PageBlock, "a1");
     const comp = toComposition(acc)!;
-    const rows = comp.filter((b) => b.type === "section") as unknown as Array<{ style: Record<string, string>; data: { columns: Array<{ blocks: Array<{ interact?: { on?: Array<{ do: Array<{ value: string; value2: string }> }>; react?: Array<{ is: string }> } }> }> } }>;
+    expect(comp).toHaveLength(1);
+    const outer = comp[0] as unknown as { data: { composition: string; discFirstOpen?: string; columns: Array<{ blocks: Array<PageBlock & { style: Record<string, string>; data: { columns: Array<{ blocks: PageBlock[] }> } }> }> } };
+    expect(outer.data).toMatchObject({ composition: "disclosure", discFirstOpen: "on" });
+    const [head, ...rows] = outer.data.columns[0].blocks;
+    expect(head.type).toBe("heading");
     expect(rows).toHaveLength(2);
     expect(rows[0].style.border).toBe("thin");
-    const [h0, b0] = rows[0].data.columns[0].blocks;
     for (const row of rows) {
+      expect(row.data.columns[0].blocks.map((b) => b.type)).toEqual(["heading", "text"]);
       expect(row.data.columns[0].blocks[0]).toMatchObject({
         typo: { title: { fontSize: { v: 16, u: "px" }, lineHeight: { v: 24, u: "px" }, weight: 500 } },
       });
     }
     const custom = { ...acc, typo: { title: { weight: 650 } } } as PageBlock;
-    const customRows = toComposition(custom)!.filter((b) => b.type === "section");
-    expect(customRows[0]).toMatchObject({ typo: { title: { weight: 650 } } });
-    expect(flat(customRows).filter((b) => b.type === "heading").every((b) => !b.typo)).toBe(true);
-    expect(h0.interact!.on![0].do[0]).toMatchObject({ value: "c", value2: "o" });
-    expect(b0.interact!.react!.map((r) => r.is)).toEqual(["c"]);
-    const [h1, b1] = rows[1].data.columns[0].blocks;
-    expect(h1.interact!.on![0].do[0]).toMatchObject({ value: "o", value2: "c" });
-    expect(b1.interact!.react!.map((r) => r.is)).toEqual(["", "c"]);
+    const heads = flat(toComposition(custom)!).filter((b) => b.type === "heading" && ["P1", "P2"].includes((b.data as { title: string }).title));
+    for (const h of heads) expect(h.typo?.title).toMatchObject({ weight: 650 });
   });
 });

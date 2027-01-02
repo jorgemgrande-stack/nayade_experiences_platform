@@ -26,6 +26,11 @@ export type BxCorner = (typeof BX_CORNERS)[number];
 export const BX_BORDER_STYLES = ["solid", "dashed", "dotted", "double"] as const;
 export const BX_CONTENT_ALIGN = ["start", "center", "end", "space-between"] as const;
 export const BX_ICON_SIDES = ["before", "after"] as const;
+/** Posición real del icono respecto al texto: antes, después, encima o debajo. */
+export const BX_ICON_PLACES = ["before", "after", "top", "bottom"] as const;
+export type BxIconPlace = (typeof BX_ICON_PLACES)[number];
+/** Estados en los que el botón puede cambiar de dibujo. */
+export const BX_ICON_STATES = ["hover", "active"] as const;
 export const BX_DIRS = ["row", "column"] as const;
 export const BX_DISTRIBUTE = ["start", "center", "end", "space-between", "space-around", "space-evenly"] as const;
 export const BX_CROSS = ["start", "center", "end", "stretch", "baseline"] as const;
@@ -62,11 +67,11 @@ export interface BxSpec {
   fontSize?: Len; weight?: number; tracking?: number;
   align?: (typeof BX_CONTENT_ALIGN)[number];
   /** `place` es la posición REAL del icono. `side` es el valor heredado (se pinta igual que siempre: «after» invierte la fila). */
-  icon?: { place?: (typeof BX_ICON_SIDES)[number]; side?: (typeof BX_ICON_SIDES)[number]; size?: number; gap?: number };
+  icon?: { place?: BxIconPlace; side?: (typeof BX_ICON_SIDES)[number]; size?: number; gap?: number };
   /** Solo en grupos */
   group?: { gapX?: Len; gapY?: Len; dir?: (typeof BX_DIRS)[number]; equal?: true; distribute?: (typeof BX_DISTRIBUTE)[number]; alignItems?: (typeof BX_CROSS)[number]; wrap?: boolean };
 }
-export interface BxState_ { bg?: string; color?: string; border?: string; shadow?: (typeof BX_SHADOWS)[number]; opacity?: number; scale?: number; outline?: number; outlineOffset?: number }
+export interface BxState_ { bg?: string; color?: string; border?: string; shadow?: (typeof BX_SHADOWS)[number]; opacity?: number; scale?: number; outline?: number; outlineOffset?: number; /** Otro icono de la lista en este estado (solo «hover» y «active») */ icon?: string; /** Otro icono vectorial propio en este estado (saneado) */ svg?: string }
 export interface ButtonPrecision {
   /** Clave del icono (misma lista que los bloques de icono) */
   icon?: string;
@@ -169,7 +174,7 @@ function normSpec(raw: unknown): BxSpec | undefined {
   const sf = oneOf(BX_CROSS, raw.self); if (sf) s.self = sf;
   if (isObj(raw.icon)) {
     const i: NonNullable<BxSpec["icon"]> = {};
-    const place = oneOf(BX_ICON_SIDES, raw.icon.place);
+    const place = oneOf(BX_ICON_PLACES, raw.icon.place);
     if (place) i.place = place;
     const side = oneOf(BX_ICON_SIDES, raw.icon.side);
     // Con posición real elegida, el valor heredado sobra
@@ -208,6 +213,13 @@ function normState(raw: unknown, state: BxState): BxState_ | undefined {
   const sh = oneOf(BX_SHADOWS, raw.shadow); if (sh) o.shadow = sh;
   const op = num(raw.opacity, 0, 1, 2); if (op !== undefined) o.opacity = op;
   const sc = num(raw.scale, 0.9, 1.1, 2); if (sc !== undefined) o.scale = sc;
+  if ((BX_ICON_STATES as readonly string[]).includes(state)) {
+    if (typeof raw.icon === "string" && ICON_RE.test(raw.icon)) o.icon = raw.icon;
+    if (typeof raw.svg === "string" && raw.svg.trim()) {
+      const r = sanitizeSvg(raw.svg);
+      if (r.ok) o.svg = r.svg;
+    }
+  }
   if (state === "focus") {
     const ow = num(raw.outline, 0, 8, 1); if (ow !== undefined) o.outline = ow;
     const oo = num(raw.outlineOffset, 0, 8, 1); if (oo !== undefined) o.outlineOffset = oo;
@@ -282,10 +294,15 @@ function specDecl(s: BxSpec, sel: { btn: string; grp: string; icon: string }): s
   if (s.self) btn.push(`align-self:${JUSTIFY_CSS[s.self]}`);
   if (s.align || s.icon) btn.push("display:inline-flex", "align-items:center", `justify-content:${JUSTIFY_CSS[s.align ?? "center"]}`);
   if (s.icon?.gap !== undefined) btn.push(`gap:${s.icon.gap}px`);
-  if (s.icon?.place) btn.push("flex-direction:row");
+  if (s.icon?.place) {
+    const stacked = s.icon.place === "top" || s.icon.place === "bottom";
+    btn.push(`flex-direction:${stacked ? "column" : "row"}`);
+    // Con el icono encima o debajo, el botón crece lo que haga falta
+    if (stacked && !s.h) btn.push("height:auto");
+  }
   else if (s.icon?.side) btn.push(`flex-direction:${s.icon.side === "after" ? "row-reverse" : "row"}`);
   let css = btn.length ? `${sel.btn}{${imp(btn)}}` : "";
-  if (s.icon?.place) css += `${sel.icon}{${imp([`order:${s.icon.place === "before" ? -1 : 0}`])}}`;
+  if (s.icon?.place) css += `${sel.icon}{${imp([`order:${s.icon.place === "before" || s.icon.place === "top" ? -1 : 0}`])}}`;
   if (s.icon?.size !== undefined) css += `${sel.icon}{${imp([`width:${s.icon.size}px`, `height:${s.icon.size}px`, "flex:none"])}}`;
   if (s.group) {
     const g: string[] = [];
@@ -343,6 +360,22 @@ export function buttonPrecisionCss(b: { id: string; type: string; data?: unknown
   return css;
 }
 
+/** Estados en los que se ve cada dibujo alternativo: el activo manda sobre el de «cursor encima». */
+export const BX_ACTIVE_SELECTOR = ':is(:active,[aria-pressed="true"],[aria-expanded="true"],[aria-selected="true"],[aria-current="page"])';
+export const BX_HOVER_SELECTOR = ":is(:hover,:focus-visible)";
+/** Cambio de dibujo de los iconos que son elemento propio del botón (`[data-bx-swap]`). */
+function iconSwapCss(st: NonNullable<ButtonPrecision["states"]>, btn: string): string {
+  const has = (s: BxState_ | undefined) => !!(s?.icon || s?.svg);
+  if (!has(st.hover) && !has(st.active)) return "";
+  let css = `${btn} [data-bx-swap]{display:none!important}`;
+  for (const [state, sel] of [["hover", BX_HOVER_SELECTOR], ["active", BX_ACTIVE_SELECTOR]] as const) {
+    if (!has(st[state])) continue;
+    const on = `${btn}${sel}:has([data-bx-swap="${state}"])`;
+    css += `${on} [data-bx-swap="${state}"]{display:inline-block!important}${on} [data-bx-icon]:not([data-bx-swap="${state}"]){display:none!important}`;
+  }
+  return css;
+}
+
 function bxRulesCss(bx: ButtonPrecision, sel: { btn: string; grp: string; icon: string }): string {
   const btn = sel.btn;
   let css = DEVICES.map((d) => {
@@ -354,6 +387,7 @@ function bxRulesCss(bx: ButtonPrecision, sel: { btn: string; grp: string; icon: 
   if (st) {
     const anim = "@media (prefers-reduced-motion:no-preference){" + `${btn}{transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s,opacity .15s,transform .15s}` + "}";
     css += anim;
+    css += iconSwapCss(st, btn);
     if (st.hover && stateDecl(st.hover)) css += `@media (hover:hover) and (pointer:fine){${btn}:hover${stateDecl(st.hover)}}`;
     if (st.active && stateDecl(st.active)) css += `${btn}:active${stateDecl(st.active)}`;
     if (st.focus && stateDecl(st.focus)) css += `${btn}:focus-visible${stateDecl(st.focus)}`;
@@ -367,7 +401,7 @@ function bxRulesCss(bx: ButtonPrecision, sel: { btn: string; grp: string; icon: 
  * Lado en el que SE VE el icono. `pseudo`: el de «Botones de este bloque», pintado con ::before/::after (el heredado «after» usaba además
  * fila invertida, así que siempre se veía antes); si no, el elemento propio del botón, que va detrás del texto en el HTML.
  */
-export function effectiveIconPlace(icon: BxSpec["icon"], pseudo: boolean): (typeof BX_ICON_SIDES)[number] {
+export function effectiveIconPlace(icon: BxSpec["icon"], pseudo: boolean): BxIconPlace {
   if (icon?.place) return icon.place;
   if (pseudo) return "before";
   return icon?.side === "after" ? "before" : "after";

@@ -115,7 +115,7 @@ export function placeProblem(blocks: PageBlock[], place: Place, added: PageBlock
     if (b.type === "modal") return "Una ventana emergente va a nivel de página: no dentro de columnas ni de otra ventana.";
     if (NOT_NESTABLE.includes(b.type)) return "Este módulo ocupa todo el ancho: ponlo fuera de las columnas.";
     // La sección de destino está a profundidad host.depth + 1; lo que se mete, por debajo
-    if (host.depth + 1 + sectionDepth(b) > SECTION_MAX_DEPTH) return "Solo se puede poner una sección con columnas dentro de otra (un nivel).";
+    if (host.depth + 1 + sectionDepth(b) > SECTION_MAX_DEPTH) return "Las secciones con columnas solo se pueden anidar hasta dos niveles.";
   }
   return null;
 }

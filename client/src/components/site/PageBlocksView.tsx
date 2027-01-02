@@ -1182,7 +1182,15 @@ function CaptureFrame({ d, children }: { d: BlockOf<"image">["data"]; children: 
 function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
-  if (!b.data.url && !ed) return null;
+  if (!b.data.url && !ed) {
+    if (b.data.emptySlot !== "on") return null;
+    // Hueco reservado: el mismo recuadro que pinta una tarjeta sin foto
+    return (
+      <section className="container py-6">
+        <div aria-hidden data-image-slot="" className={cn("mx-auto w-full max-w-3xl rounded-md bg-gradient-to-br from-primary/15 to-primary/5", cropped(b.data) ? cn(RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"]) : "aspect-[4/3]")} />
+      </section>
+    );
+  }
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
@@ -1826,10 +1834,19 @@ function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: 
   if (!bx) return {};
   return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
+function BxGlyph({ icon, svg, swap }: { icon?: string; svg?: string; /** Estado en el que se ve (dibujo alternativo) */ swap?: "hover" | "active" }) {
+  if (svg) return <span data-bx-icon="" data-bx-swap={swap} aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={svg} className="block h-full w-full object-contain" /></span>;
+  const Icon = icon ? FEATURE_ICON_COMPONENTS[icon] : undefined;
+  return Icon ? <Icon data-bx-icon="" data-bx-swap={swap} className="h-4 w-4 shrink-0" aria-hidden /> : null;
+}
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
-  if (bx?.svg) return <span data-bx-icon="" aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={bx.svg} className="block h-full w-full object-contain" /></span>;
-  const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
-  return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
+  return (
+    <>
+      <BxGlyph icon={bx?.icon} svg={bx?.svg} />
+      {(bx?.states?.hover?.icon || bx?.states?.hover?.svg) && <BxGlyph icon={bx.states.hover.icon} svg={bx.states.hover.svg} swap="hover" />}
+      {(bx?.states?.active?.icon || bx?.states?.active?.svg) && <BxGlyph icon={bx.states.active.icon} svg={bx.states.active.svg} swap="active" />}
+    </>
+  );
 }
 
 function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }) {
@@ -2452,7 +2469,7 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
           const link = (
             <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={it.bx?.icon || it.bx?.svg ? it.bx : d.bx} />
+              <BxIcon bx={it.bx?.icon || it.bx?.svg || it.bx?.states?.hover?.icon || it.bx?.states?.hover?.svg || it.bx?.states?.active?.icon || it.bx?.states?.active?.svg ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -2720,8 +2737,14 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const sk = skinOf(it.app);
           const pad = ownPad(it.app, `${b.id}-${i}`);
           const bleed = !rows && it.app?.box?.pad !== undefined ? it.app.box.pad : undefined;
+          // Lado del icono respecto al texto (sin elegirlo, el del diseño); con foto o icono superpuesto no se aplica
+          const place = !it.imageUrl && !iconSpot && d.iconPlace && d.iconPlace !== "auto" ? d.iconPlace : undefined;
+          const gapCls = d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5";
+          const placeCls = place === "top" ? "flex flex-col items-start" : place === "bottom" ? "flex flex-col-reverse items-start justify-end" : place === "left" ? cn("flex flex-row items-start text-left", gapCls) : place === "right" ? cn("flex flex-row-reverse items-start justify-end text-left", gapCls) : "";
+          const vGap = d.iconGap === "s" ? 2 : d.iconGap === "l" ? 6 : 4;
+          const iconSpace = place === "top" ? (rows ? cn(vGap === 2 ? "mb-2" : vGap === 6 ? "mb-6" : "mb-4") : undefined) : place === "bottom" ? cn("!mb-0", vGap === 2 ? "mt-2" : vGap === 6 ? "mt-6" : "mt-4") : place ? "!mb-0" : undefined;
           return (
-            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), iconSpot && "relative", sk.cls)}>
+            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} data-icon-place={place} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", gapCls) : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), placeCls, iconSpot && "relative", sk.cls)}>
               {sk.layers}
               {pad.rule}
               {iconSpot && !partGone(b, `items.${i}.icon`) && (
@@ -2732,7 +2755,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
               {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) || (iconSpot && !it.imageUrl) ? null : it.imageUrl ? (
                 <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} style={bleed === undefined ? undefined : { marginInline: -bleed, marginTop: -bleed, width: `calc(100% + ${bleed * 2}px)` }} {...responsiveImage(it.imageUrl, rows ? "96px" : cardSizes(d.columns))} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
-              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"), iconSpace)} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
               </span>
               )}
@@ -4623,14 +4646,167 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
   );
 }
 
+// ─── Sección «Anverso y reverso» y «Desplegables» ─────────────────────────────
+
+/** Anverso (columna 1) y reverso (columna 2) en la misma celda; se giran con el botón. La cara oculta no se puede leer ni enfocar. */
+function FlipSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const ui = siteUiText(useSiteLocale().locale);
+  const [flipped, setFlipped] = useState(false);
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="flip">
+      <div className="grid [perspective:1200px]">
+        <div data-flipped={flipped} className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
+          {b.data.columns.map((c, i) => {
+            const hidden = flipped !== (i === 1);
+            return (
+              <div key={i} data-face={i === 1 ? "back" : "front"} inert={hidden} aria-hidden={hidden} className={cn(COLUMN_CLASS, "relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [grid-area:1/1]", i === 1 && "[transform:rotateY(180deg)]", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+                <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setFlipped((f) => !f)}
+        aria-pressed={flipped}
+        className="relative z-10 flex min-h-11 w-full items-center justify-center gap-2 border-t border-border px-4 text-sm font-semibold text-accent-text transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      >
+        <RotateCw className="h-4 w-4" aria-hidden />
+        {flipped ? ui.cardShowFront : ui.cardShowBack}
+      </button>
+    </section>
+  );
+}
+
+interface DisclosureItemState {
+  id: string;
+  /** Ancla derivada del título (la propia del bloque ya la pone su marco) */
+  anchor: string;
+  name?: string;
+  open: boolean;
+  toggle: (open: boolean) => void;
+  marker?: "chevron" | "plus" | "none";
+  markerColor?: string;
+}
+const DisclosureCtx = createContext<DisclosureItemState | null>(null);
+
+/** Texto del título de un apartado (su primer bloque), para derivar el ancla del enlace directo. */
+function disclosureTitle(item: PageBlock): string {
+  if (item.type !== "section") return "";
+  const head = item.data.columns.flatMap((c) => c.blocks)[0] as unknown as { label?: string; data?: { title?: string; html?: string } } | undefined;
+  return (head?.data?.title || head?.data?.html?.replace(/<[^>]*>/g, " ") || head?.label || "").trim();
+}
+
+/** Un apartado: el primer bloque del contenedor es lo que se pulsa y el resto, lo que se despliega. */
+function DisclosureItem({ b, item, preview, pageTitle }: { b: BlockOf<"section">; item: DisclosureItemState; preview?: boolean; pageTitle?: string }) {
+  const [head, ...body] = b.data.columns.flatMap((c) => c.blocks);
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)}>
+      <DisclosureCtx.Provider value={null}>
+        <details id={item.anchor || undefined} name={item.name} open={item.open} onToggle={(e) => item.toggle(e.currentTarget.open)} className="group scroll-mt-24 [&_summary::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className={cn(COLUMN_CLASS, "flex-1 [&_section]:!py-1")}>
+              <BlockList blocks={head ? [head] : []} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+            </div>
+            <ItemMarker marker={item.marker} color={item.markerColor} />
+          </summary>
+          <div className={COLUMN_CLASS}>
+            <BlockList blocks={body} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+          </div>
+        </details>
+      </DisclosureCtx.Provider>
+    </section>
+  );
+}
+
+/** Contenedor de apartados desplegables: cada contenedor de dentro es un apartado; lo demás (un título, p. ej.) se pinta tal cual. */
+function DisclosureSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const d = b.data;
+  const locale = useSiteLocale().locale.slice(0, 2).toLowerCase();
+  const aw = ACCORDION_WORDS[locale] ?? ACCORDION_WORDS.es;
+  const blocks = d.columns.flatMap((c) => c.blocks);
+  const items = blocks.filter((x): x is BlockOf<"section"> => x.type === "section" && x.data.columns.some((c) => c.blocks.length > 0));
+  const own = items.map((x) => x.style?.anchor ?? "");
+  const anchors = effectiveAnchors(items.map((x, i) => ({ anchor: own[i], name: disclosureTitle(x) })), d.discDeepLink === "on");
+  const anchorsKey = anchors.join("|");
+  const exclusive = d.discExclusive === "on";
+  const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.discFirstOpen === "on" ? [0] : []));
+  useEffect(() => {
+    if (preview) return;
+    const fromHash = () => {
+      const i = indexForHash(anchors, window.location.hash);
+      if (i < 0) return;
+      setOpenSet((cur) => (exclusive ? new Set([i]) : new Set(cur).add(i)));
+      requestAnimationFrame(() => document.getElementById(anchors[i])?.scrollIntoView({ block: "start", behavior: "auto" }));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, anchorsKey, exclusive]);
+  const toggle = (i: number, open: boolean) => {
+    setOpenSet((cur) => {
+      if (cur.has(i) === open) return cur;
+      const next = new Set(cur);
+      if (open) next.add(i);
+      else next.delete(i);
+      return next;
+    });
+    if (!preview && open && anchors[i]) {
+      try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ }
+    }
+  };
+  const button = "rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const bar = (d.discToggleAll === "on" && !exclusive) || d.discCount === "on";
+  const list = (inner: PageBlock[]) => <BlockList blocks={inner} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />;
+  const firstItem = blocks.findIndex((x) => items.includes(x as BlockOf<"section">));
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[d.width] ?? "container", SECTION_VSPACE[d.vspace] ?? SECTION_VSPACE.normal)} data-composition="disclosure">
+      <div data-qr-cols={b.id} className={cn("grid grid-cols-1", SECTION_GAP[d.gap] ?? SECTION_GAP.m)}>
+        <div data-qr-col={b.id} className={cn(COLUMN_CLASS, "relative", columnLook(d.columnStyles?.[0]).className)} style={columnLook(d.columnStyles?.[0]).style}>
+          {blocks.map((x, k) => {
+            const i = items.indexOf(x as BlockOf<"section">);
+            return (
+              <Fragment key={x.id}>
+                {bar && k === firstItem && (
+                  <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    {d.discToggleAll === "on" && !exclusive && (
+                      <>
+                        <button type="button" className={button} onClick={() => setOpenSet(new Set(items.map((_, n) => n)))}>{aw.openAll}</button>
+                        <button type="button" className={button} onClick={() => setOpenSet(new Set())}>{aw.closeAll}</button>
+                      </>
+                    )}
+                    {d.discCount === "on" && <span role="status" aria-live="polite" className="text-muted-foreground">{openSet.size} {aw.of} {items.length} {aw.open}</span>}
+                  </div>
+                )}
+                {i < 0 ? list([x]) : (
+                  <DisclosureCtx.Provider value={{ id: x.id, anchor: own[i] ? "" : anchors[i], name: exclusive ? `apartados-${b.id}` : undefined, open: openSet.has(i), toggle: (open) => toggle(i, open), marker: d.discMarker, markerColor: d.discMarkerColor }}>
+                    {list([x])}
+                  </DisclosureCtx.Provider>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
+  const disclosure = useContext(DisclosureCtx);
   // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
   // «En el móvil») salvo que tengan el suyo propio (shared/studio/sectionDevices.ts)
   const tabletCfg = resolveSectionDevice(b.data, "tablet");
   const mobileCfg = resolveSectionDevice(b.data, "mobile");
   const device = useDeviceKind();
   const order = resolveSectionDevice(b.data, device).order;
+  // En el lienzo las dos caras y todos los apartados se ven a la vez, como columnas normales, para poder editarlos
+  if (!ed && disclosure && disclosure.id === b.id) return <DisclosureItem b={b} item={disclosure} preview={preview} pageTitle={pageTitle} />;
+  if (!ed && b.data.composition === "flip" && b.data.columns.length === 2) return <FlipSection b={b} preview={preview} pageTitle={pageTitle} />;
+  if (!ed && b.data.composition === "disclosure") return <DisclosureSection b={b} preview={preview} pageTitle={pageTitle} />;
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
       <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
@@ -4684,6 +4860,9 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
             role={ed?.a11y ? "group" : undefined}
             aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
           >
+            {ed && b.data.composition === "flip" && b.data.columns.length === 2 && (
+              <span aria-hidden className="pointer-events-none absolute right-1 top-1 z-20 rounded px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white" style={{ background: STUDIO_ACCENT }}>{i === 0 ? "Anverso" : "Reverso"}</span>
+            )}
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}

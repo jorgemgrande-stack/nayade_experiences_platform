@@ -605,7 +605,7 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const type = b.type as BlockType;
   if (depth > 0 && type === "modal") throw new PageBlocksError("Una ventana emergente solo puede ir a nivel de página: no dentro de columnas ni de otra ventana.");
   if (depth > 0 && NOT_NESTABLE.includes(type)) throw new PageBlocksError(`«${blockLabel(type)}» ocupa todo el ancho: no puede ir dentro de una columna.`);
-  if (type === "section" && depth >= SECTION_MAX_DEPTH) throw new PageBlocksError("Solo se puede poner una sección con columnas dentro de otra (un nivel).");
+  if (type === "section" && depth >= SECTION_MAX_DEPTH) throw new PageBlocksError("Las secciones con columnas solo se pueden anidar hasta dos niveles.");
   if (++ctx.total > PAGE_LIMITS.blocks) throw new PageBlocksError(`Una página admite hasta ${PAGE_LIMITS.blocks} bloques.`);
   let id = blockId(b.id);
   while (ctx.seen.has(id)) id = newBlockId();
