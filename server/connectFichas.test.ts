@@ -196,8 +196,8 @@ describe("ficha resuelta: catálogo central, reserva de la semilla y nada invent
     expect(states).toMatchObject({
       "connect-campaigns": "available",
       "connect-people": "on_request",
-      // Connect de contratación asistida (12/11/2026): «próximamente» en el catálogo se contrata igual, bajo solicitud
-      "connect-voice": "on_request",
+      // CATALOG-01 (02/01/2027): «próximamente» en el catálogo no se contrata, aunque sea un Connect asistido
+      "connect-voice": "coming_soon",
       "connect-deals": "active",
     });
     // Elephant Net: las antiguas extensiones sectoriales no aparecen como producto
