@@ -53,6 +53,8 @@ export interface PanelCatalogItem {
   activation: PanelActivation | null;
   /** Producto heredado (retirado de la venta, 09/11/2026): la solución que lo incluye; null si se vende con normalidad. */
   legacy: { replacedBy: string } | null;
+  /** «Orden de presentación» publicado (null: el producto no lo tiene). */
+  sortOrder: number | null;
 }
 
 type Img = { src: string; alt: string; caption?: string; mobileSrc?: string; focal?: { x: number; y: number }; kind?: "screenshot" | "illustration"; srcset?: { webp: string; avif: string } };
@@ -86,7 +88,7 @@ export interface PanelCard {
   compatibleWith: string[];
   thirdPartyCosts: string | null;
   group: string | null;
-  presentation: { icon: string | null; color: string | null; highlight: boolean; forWho: string | null };
+  presentation: { icon: string | null; color: string | null; highlight: boolean; forWho: string | null; shelf: string | null };
   commercial: {
     headline: string;
     valueProposition: string;
@@ -187,7 +189,7 @@ export function panelCard(p: Record<string, unknown>, visible: ReadonlySet<strin
     compatibleWith: strs(p.compatibleWith),
     thirdPartyCosts: strOrNull(p.thirdPartyCosts),
     group: strOrNull(cat.group),
-    presentation: { icon: strOrNull(pres.icon), color: strOrNull(pres.color), highlight: pres.highlight === true, forWho: strOrNull(pres.forWho) },
+    presentation: { icon: strOrNull(pres.icon), color: strOrNull(pres.color), highlight: pres.highlight === true, forWho: strOrNull(pres.forWho), shelf: strOrNull(pres.shelf) },
     commercial: m
       ? {
           headline: str(m.headline),
@@ -329,6 +331,7 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
       legacy: p.legacy ? { replacedBy: p.legacy.replacedBy } : null,
       // Estado técnico publicado: decide la contratación asistida de Elephant Net (shared/netOffer.ts)
       technicalStatus: p.technicalStatus,
+      sortOrder: typeof published.get(p.key)?.sortOrder === "number" ? (published.get(p.key)!.sortOrder as number) : null,
     });
   }
   // Las fichas, cuando ya se sabe qué ve la empresa (relacionados solo entre productos visibles)

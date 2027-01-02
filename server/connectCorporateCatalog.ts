@@ -17,6 +17,7 @@ export const INTERNAL_COMMERCE_KEY = "internal-commerce";
 export function internalCommerceChannelItem(): ChannelCatalogItem {
   return {
     key: INTERNAL_COMMERCE_KEY,
+    sortOrder: 20,
     name: "Catálogo y comercio",
     family: "internal_module",
     kind: "module",
@@ -46,6 +47,7 @@ const EXCLUDED_FAMILIES = new Set(["core_plan", "addon", "service"]);
 export function internalStudioChannelItem(): ChannelCatalogItem {
   return {
     key: INTERNAL_STUDIO_KEY,
+    sortOrder: 10,
     name: "Elephant Studio",
     family: "internal_module",
     kind: "module",

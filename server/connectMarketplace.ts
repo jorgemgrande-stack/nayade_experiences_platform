@@ -12,6 +12,7 @@ import { consultationOf, effectiveStatus } from "./subscriptionOverview";
 import { applyCommsContent, COMMS_IDENTITY, isCommsKey, PHONE_ALIAS_KEY, VOICE_KEY } from "../shared/connectComms";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import type { PanelCatalogItemView } from "./panelModules";
+import { compareShowcase, shelfOf } from "../shared/connectShelves";
 import { parseActivation, parseConnectCard, parseConnectOffer, parseConnectPrices } from "./connectCard";
 import { categoryOf, deriveConnectState, IN_PREPARATION_LABEL, INCLUDED_IN_PLAN_PRODUCTS, isNotYetSellable, shownInShowcase, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "../shared/connectMarketplace";
 import type { ConnectGalleryItem, ConnectImage, ConnectPrice, ConnectSheet } from "../shared/connectCard";
@@ -24,7 +25,7 @@ import { parseConnectRequestState, type ConnectRequestState } from "../shared/co
 
 
 /** Producto tal como llega del canal: lo de siempre y, opcionalmente, la ficha y los precios aprobados. */
-export type ChannelCatalogItem = PanelCatalogItemView & { card?: unknown; prices?: unknown; offer?: unknown; activation?: unknown; legacy?: unknown; technicalStatus?: unknown; request?: unknown };
+export type ChannelCatalogItem = PanelCatalogItemView & { sortOrder?: unknown; card?: unknown; prices?: unknown; offer?: unknown; activation?: unknown; legacy?: unknown; technicalStatus?: unknown; request?: unknown };
 
 /** Contratación asistida (clase B, shared/netOffer.ts): precio mensual publicado y qué está disponible o en implantación. */
 export interface ConnectAssistedSale {
@@ -38,6 +39,10 @@ export interface ConnectItem {
   name: string;
   family: string;
   category: ConnectCategoryId;
+  /** Familia comercial del escaparate (clasificación editorial, shared/connectShelves.ts). */
+  shelf: string;
+  /** «Orden de presentación» publicado (null si el catálogo no lo dice). */
+  sortOrder: number | null;
   kind: "module" | "quantity";
   metric: string | null;
   step: number | null;
@@ -235,7 +240,7 @@ export function buildConnectCatalog(
   // Elephant Phone es el nombre interno de la centralita: comercialmente es Elephant Voice (decisión del 25/12/2026), así que
   // no se muestra como producto aparte (sus licencias y su ficha siguen existiendo: la ficha redirige a Elephant Voice)
   const shownItems = catalog.items.filter((i) => (!isLegacy(i) || kept(i)) && shownInShowcase(i.key, plan) && i.key !== PHONE_ALIAS_KEY);
-  return shownItems.map((item): ConnectItem => {
+  const list = shownItems.map((item): ConnectItem => {
     const np = netProductOf(item.key);
     // Connect de contratación asistida (12/11/2026): se contrata aunque el catálogo diga «próximamente» o «en
     // preparación» (lo pendiente va como «en implantación»). Disponible, retirado o sin publicar: regla de siempre.
@@ -353,6 +358,8 @@ export function buildConnectCatalog(
       name: np?.name ?? item.name,
       family: item.family,
       category: categoryOf(item),
+      shelf: shelfOf(item.key, categoryOf(item), card?.presentation?.shelf),
+      sortOrder: typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder) ? item.sortOrder : null,
       kind: item.kind,
       metric: item.metric,
       step: item.step,
@@ -409,4 +416,5 @@ export function buildConnectCatalog(
     // «Abrir módulo» de Elephant Voice lleva a la centralita (no a «Llamadas IA», que ahora es de Reception AI)
     return item.key === VOICE_KEY && withText.openPath ? { ...withText, openPath: COMMS_IDENTITY[VOICE_KEY].openPath } : withText;
   });
+  return list.sort(compareShowcase);
 }

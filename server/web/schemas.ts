@@ -218,6 +218,8 @@ export const productDraft = z
         note: optText(300),
         sectorSlug: entryKey.nullable().default(null),
         moduleSlug: entryKey.nullable().default(null),
+        /** Familia comercial del escaparate del panel (shared/connectShelves.ts). Opcional y SIN valor por defecto. */
+        shelf: entryKey.optional(),
       })
       .strict()
       .prefault({}),
@@ -433,6 +435,12 @@ export const marketplaceDraft = z
       .max(2)
       .refine((b) => new Set(b.map((x) => x.key)).size === b.length, "marca repetida")
       .default([]),
+    /** Familias comerciales del escaparate, en su orden (shared/connectShelves.ts). Opcional y SIN valor por defecto. */
+    shelves: z
+      .array(z.object({ key: entryKey, title: text(80).min(1) }).strict())
+      .max(20)
+      .refine((s) => new Set(s.map((x) => x.key)).size === s.length, "familia repetida")
+      .optional(),
   })
   .strict();
 export type MarketplaceDraft = z.infer<typeof marketplaceDraft>;

@@ -213,7 +213,7 @@ const cardSchema = loose({
   group: text(80),
   offer,
   prices: priceList,
-  presentation: loose({ icon: text(40), highlight: bool, forWho: text() }),
+  presentation: loose({ icon: text(40), highlight: bool, forWho: text(), shelf: text(63) }),
   commercial: loose({
     headline: text(),
     longDescription: text(MAX_LONG),
@@ -428,4 +428,13 @@ export function parseActivation(raw: unknown): ConnectActivation | null {
     renewal: oneOf(["active", "cancelled"] as const, o.renewal),
     canReactivate: o.canReactivate === true,
   };
+}
+
+/** Familias comerciales publicadas (`marketplace.shelves`), en su orden; lo que no tenga la forma esperada se ignora. */
+export function parseMarketplaceShelves(raw: unknown): Array<{ key: string; title: string }> {
+  const list = (raw as { shelves?: unknown } | null | undefined)?.shelves;
+  return (Array.isArray(list) ? list : [])
+    .filter((s): s is { key: string; title: string } => !!s && typeof s.key === "string" && !!s.key && typeof s.title === "string" && !!s.title.trim())
+    .slice(0, 20)
+    .map((s) => ({ key: s.key, title: s.title.trim().slice(0, 80) }));
 }

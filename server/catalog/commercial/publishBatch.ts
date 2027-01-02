@@ -37,6 +37,8 @@ export interface BatchReport {
   failed: Array<{ key: string; error: string }>;
 }
 
+/** El orden de presentación se publica junto a la ficha, pero no forma parte del historial de versiones. */
+const withoutOrder = (p: unknown) => { const { sortOrder: _s, ...rest } = (p ?? {}) as Record<string, unknown>; return rest; };
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 
 /** Decide, sin escribir nada, qué ficha se publica, cuál ya lo está y cuál queda bloqueada (y por qué). */
@@ -73,7 +75,7 @@ export async function planPublication(svc: WebAdminService, store: WebStore, opt
     const foreign = foreignChanges(productDraft.parse(prev.snapshot) as unknown as Record<string, unknown>, parsed.data as unknown as Record<string, unknown>);
     if (foreign.length) item.reasons.push(`el borrador trae cambios ajenos a la ficha sin publicar (${foreign.join(", ")}): se publican desde el CRM`);
     // Reversión garantizada: lo publicado hoy debe poder reconstruirse exactamente desde su versión
-    if (stable(await svc.publishedViewOf("product", cur.key, cur.publishedVersion)) !== stable(cur.published)) item.reasons.push(`lo publicado (v${cur.publishedVersion}) no se puede reconstruir desde el historial: no se garantizaría la reversión`);
+    if (stable(await svc.publishedViewOf("product", cur.key, cur.publishedVersion)) !== stable(withoutOrder(cur.published))) item.reasons.push(`lo publicado (v${cur.publishedVersion}) no se puede reconstruir desde el historial: no se garantizaría la reversión`);
     item.reasons.push(...(await svc.publishProblems("product", cur.key)));
     if (!item.reasons.length) item.decision = "publish";
   }
