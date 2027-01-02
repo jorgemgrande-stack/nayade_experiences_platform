@@ -12,9 +12,20 @@ describe("prueba gratuita: estado real (ES-008)", () => {
     const src = read("client/src/components/site/TrialSignup.tsx");
     expect(src).toContain("loading: !skip && !cfg.isFetched");
     expect(src).toContain("failed: !skip && cfg.isError");
-    expect(src).toMatch(/const unavailable = !preview && !editing && fetched && !failed && !endpoint;/);
+    expect(src).toMatch(/const unavailable = !editing && fetched && !failed && !endpoint;/);
     expect(src.indexOf("if (loading) {")).toBeGreaterThan(0);
     expect(src.indexOf("if (loading) {")).toBeLessThan(src.indexOf("<form onSubmit={submit}"));
+  });
+  it("la vista previa consulta el estado real, no registra embudo y no envía", () => {
+    const src = read("client/src/components/site/TrialSignup.tsx");
+    // Solo el lienzo deja de consultar; la vista previa usa la misma configuración que la web publicada
+    expect(src.match(/useTrialTransport\(!!editing\)/g)).toHaveLength(2);
+    // Los dos pasos del embudo y el envío se frenan en vista previa aunque haya plano de control
+    expect(src).toContain("if (preview || editing || !endpoint || counted.current.visit) return;");
+    expect(src).toContain("if (preview || editing || !endpoint || counted.current.start) return;");
+    expect(src.indexOf('if (preview || editing) return setProblem("Vista previa: no se envía nada.");')).toBeLessThan(src.indexOf("registerTrialRequest(endpoint, body, f)"));
+    expect(src).toContain("data-trial-preview");
+    expect(src).toContain("alta no disponible en esta empresa");
   });
   it("la revisión previa avisa (sin bloquear) si la empresa no tiene el alta abierta", () => {
     const issues = prePublishIssues(trial(), undefined, undefined, false);

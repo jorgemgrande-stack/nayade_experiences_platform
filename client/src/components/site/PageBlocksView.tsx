@@ -2621,7 +2621,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     plain: (k) => !ed && partIdle(b, k),
   }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
-  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} preview={preview || !!ed} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
@@ -2646,7 +2646,7 @@ function QuoteBlock({ b, first, preview }: { b: BlockOf<"quote">; first: boolean
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
   const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
-  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} />;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} bxButtons={!!b.bx} />;
 }
 
 function FilterListBlock({ b, first, preview }: { b: BlockOf<"filter_list">; first: boolean; preview?: boolean }) {
@@ -2705,7 +2705,7 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
   const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
-  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} configurator={{ trialLabel: b.data.trialLabel, paths: { contract: b.data.contractPath, request: b.data.requestPath, trial: b.data.trialPath } }} />;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} configurator={{ trialLabel: b.data.trialLabel, paths: { contract: b.data.contractPath, request: b.data.requestPath, trial: b.data.trialPath } }} bxButtons={!!b.bx} />;
 }
 
 function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: boolean }) {

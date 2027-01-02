@@ -45,6 +45,7 @@ function sGeo(geo: InnerGeometry, f: number): InnerGeometry {
       for (const s of GEO_SIDES) if (g.pad[s]) pad[s] = sLen(g.pad[s]!, f);
       out[r]!.pad = pad;
     }
+    for (const k of ["h", "font", "size", "radius", "border"] as const) if (g[k]) out[r]![k] = sLen(g[k]!, f);
   }
   return out;
 }

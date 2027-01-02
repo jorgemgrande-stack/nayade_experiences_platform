@@ -14,7 +14,7 @@ import { createBlock, type BlockType, type PageBlock } from "../shared/pageBlock
 import { STUDIO_DE } from "../shared/i18n/studioLabels";
 import { copyBoxToAll, setBoxSpec } from "../shared/studio/boxModel";
 import { scaleGroup } from "../shared/studio/groupScale";
-import { GEO_BY_TYPE, normalizeInnerGeometry } from "../shared/studio/innerGeometry";
+import { GEO_BY_TYPE, GEO_FORM_REGIONS, normalizeInnerGeometry } from "../shared/studio/innerGeometry";
 import { layoutCss } from "../shared/studio/layoutCss";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
@@ -73,8 +73,9 @@ describe("medidas interiores: el lienzo, la vista previa y la web pintan lo mism
   it("cada parte ofrecida existe en el HTML del bloque", () => {
     // Los que dependen de datos del servidor o de contenido propio solo tienen marco
     for (const [type, regions] of Object.entries(GEO_BY_TYPE) as Array<[BlockType, object]>) {
-      const keys = Object.keys(regions);
-      if (keys.length === 1 && keys[0] === "page" && type !== "section") continue;
+      // Las partes de formulario no llevan marca en el HTML (van al elemento): studioMedidasFormulario.test.ts
+      const keys = Object.keys(regions).filter((k) => !(GEO_FORM_REGIONS as readonly string[]).includes(k));
+      if (!keys.length || (keys.length === 1 && keys[0] === "page" && type !== "section")) continue;
       const b = createBlock(type) as PageBlock;
       const data = b.data as Record<string, unknown>;
       if (type === "image") data.url = "/uploads/a.jpg";

@@ -412,7 +412,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
             );
           } else if (f.kind === "checkbox") {
             return (
-              <div key={i} className={cn("sm:col-span-2", cond && "rounded-md border border-dashed border-border p-2")}>
+              <div key={i} className={cn("col-span-2", cond && "rounded-md border border-dashed border-border p-2")}>
                 {cond}
                 <div className="flex items-start gap-2">
                   <Checkbox id={fid} checked={values[k] === true} onCheckedChange={(v) => set(k, v === true)} aria-invalid={!!err || undefined} className="mt-0.5" />
