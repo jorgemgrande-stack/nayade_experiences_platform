@@ -63,6 +63,25 @@ export interface CarouselPro {
   dotActivePx?: number;
   progress: boolean;
   thumbs: boolean;
+  /** 032: posición propia de las flechas sobre las diapositivas (top en %, distancias al borde en px; negativas, por fuera) */
+  arrowAt?: Partial<Record<CarDev, { top?: number; prev?: number; next?: number }>>;
+  /** 034: sitio de las flechas distinto en tableta o móvil */
+  arrowPosBy?: Partial<Record<CarDev, "inside" | "outside" | "below">>;
+  arrowBgAlpha?: number;
+  arrowBorder?: string;
+  arrowBorderAlpha?: number;
+  arrowHoverColor?: string;
+  arrowHoverBg?: string;
+  arrowBlur?: number;
+  /** 033: separación entre puntos, segundo color y halo del activo y lado del botón de pausa (px) */
+  dotGapPx?: number;
+  dotActiveColor2?: string;
+  dotHalo?: number;
+  pausePx?: number;
+  /** 032-034: fila de controles (pausa, puntos y flechas «debajo») */
+  controlsAlign?: Partial<Record<CarDev, "start" | "center" | "end">>;
+  controlsInset?: Partial<Record<CarDev, number>>;
+  controlsPlace?: Partial<Record<CarDev, "below" | "above">>;
 }
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback);
@@ -89,6 +108,56 @@ const HEXC = /^#[0-9a-f]{6}$/i;
 /** Clave del dato según el anfitrión: sin prefijo, la del bloque «carousel»; con prefijo («car»), la de la presentación o la sección. */
 const keyOf = (prefix: string, name: string): string => (prefix ? prefix + name[0].toUpperCase() + name.slice(1) : name);
 const safeUrl = (v: unknown): string => (typeof v === "string" && /^(\/(?![\/\\])|https:\/\/)[^\s"'<>]*$/.test(v.trim()) ? v.trim() : "");
+
+const DEVS: ReadonlyArray<[CarDev, string]> = [["desktop", ""], ["tablet", "Tablet"], ["mobile", "Mobile"]];
+/** Valor por dispositivo: tableta hereda de ordenador y móvil de tableta; sin ninguno = `undefined`. */
+function byDevice<T>(read: (suffix: string) => T | undefined): Partial<Record<CarDev, T>> | undefined {
+  const out: Partial<Record<CarDev, T>> = {};
+  let last: T | undefined;
+  for (const [dev, suffix] of DEVS) {
+    last = read(suffix) ?? last;
+    if (last !== undefined) out[dev] = last;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** 032-034: solo aparecen las propiedades que tienen dato; un carrusel sin tocar queda como siempre. */
+function controlExtras(g: (name: string) => unknown, col: (v: unknown) => string): Partial<CarouselPro> {
+  const one = <T extends string>(name: string, allowed: readonly T[]): T | undefined => (allowed as readonly unknown[]).includes(g(name)) ? (g(name) as T) : undefined;
+  const top = byDevice((s) => freeNumber(g("arrowTop" + s), 0, 100));
+  const prev = byDevice((s) => freeNumber(g("arrowPrevX" + s), -200, 600));
+  const next = byDevice((s) => freeNumber(g("arrowNextX" + s), -200, 600));
+  let arrowAt: CarouselPro["arrowAt"];
+  if (top || prev || next) {
+    arrowAt = {};
+    for (const [dev] of DEVS) {
+      const at = { ...(top?.[dev] !== undefined ? { top: top[dev] } : {}), ...(prev?.[dev] !== undefined ? { prev: prev[dev] } : {}), ...(next?.[dev] !== undefined ? { next: next[dev] } : {}) };
+      if (Object.keys(at).length) arrowAt[dev] = at;
+    }
+  }
+  const out: Partial<CarouselPro> = {
+    arrowAt,
+    arrowPosBy: byDevice((s) => (s ? one("arrowPos" + s, ["inside", "outside", "below"] as const) : undefined)),
+    arrowBgAlpha: freeNumber(g("arrowBgAlpha"), 0, 100),
+    arrowBorder: col(g("arrowBorderColor")) || undefined,
+    arrowBorderAlpha: freeNumber(g("arrowBorderAlpha"), 0, 100),
+    arrowHoverColor: col(g("arrowHoverColor")) || undefined,
+    arrowHoverBg: col(g("arrowHoverBg")) || undefined,
+    arrowBlur: freeNumber(g("arrowBlur"), 0, 40),
+    dotGapPx: freeNumber(g("dotGapPx"), 0, 60),
+    dotActiveColor2: col(g("dotActiveColor2")) || undefined,
+    dotHalo: freeNumber(g("dotHalo"), 0, 24),
+    pausePx: freeNumber(g("pausePx"), 24, 72),
+    controlsAlign: byDevice((s) => one("controlsAlign" + s, ["start", "center", "end"] as const)),
+    controlsInset: byDevice((s) => freeNumber(g("controlsInset" + s), 0, 60)),
+    controlsPlace: byDevice((s) => one("controlsPlace" + s, ["below", "above"] as const)),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Partial<CarouselPro>;
+}
+
+/** Color con opacidad propia (0-100); sin color, el de fondo del tema. */
+export const withAlpha = (color: string | undefined, alpha: number | undefined): string | undefined =>
+  alpha === undefined ? color || undefined : `color-mix(in srgb, ${color || "var(--background)"} ${alpha}%, transparent)`;
 
 /** Ajustes profesionales efectivos de los datos del bloque (con los de serie donde no hay dato). */
 export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPro {
@@ -154,6 +223,7 @@ export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPr
     ...(freeNumber(g("dotActivePx"), 2, 96) !== undefined ? { dotActivePx: freeNumber(g("dotActivePx"), 2, 96) } : {}),
     progress: g("progress") === "on",
     thumbs: g("thumbs") === "on",
+    ...controlExtras(g, col),
   };
 }
 

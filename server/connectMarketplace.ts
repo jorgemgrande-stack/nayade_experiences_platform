@@ -12,8 +12,9 @@ import { consultationOf, effectiveStatus } from "./subscriptionOverview";
 import { applyCommsContent, COMMS_IDENTITY, isCommsKey, PHONE_ALIAS_KEY, VOICE_KEY } from "../shared/connectComms";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import type { PanelCatalogItemView } from "./panelModules";
+import { compareShowcase, shelfOf } from "../shared/connectShelves";
 import { parseActivation, parseConnectCard, parseConnectOffer, parseConnectPrices } from "./connectCard";
-import { categoryOf, deriveConnectState, INCLUDED_IN_PLAN_PRODUCTS, shownInShowcase, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "../shared/connectMarketplace";
+import { categoryOf, deriveConnectState, IN_PREPARATION_LABEL, INCLUDED_IN_PLAN_PRODUCTS, isNotYetSellable, shownInShowcase, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "../shared/connectMarketplace";
 import type { ConnectGalleryItem, ConnectImage, ConnectPrice, ConnectSheet } from "../shared/connectCard";
 import type { ConnectActivation } from "../shared/connectShowcase";
 import { isNetLegacyExtension, netProductOf, netProductOfLegacy, type NetArea, type NetSegment } from "../shared/netProducts";
@@ -23,7 +24,7 @@ import { parseConnectRequestState, type ConnectRequestState } from "../shared/co
 
 
 /** Producto tal como llega del canal: lo de siempre y, opcionalmente, la ficha y los precios aprobados. */
-export type ChannelCatalogItem = PanelCatalogItemView & { card?: unknown; prices?: unknown; offer?: unknown; activation?: unknown; legacy?: unknown; technicalStatus?: unknown; request?: unknown };
+export type ChannelCatalogItem = PanelCatalogItemView & { sortOrder?: unknown; card?: unknown; prices?: unknown; offer?: unknown; activation?: unknown; legacy?: unknown; technicalStatus?: unknown; request?: unknown };
 
 /** Contratación asistida (clase B, shared/netOffer.ts): precio mensual publicado y qué está disponible o en implantación. */
 export interface ConnectAssistedSale {
@@ -37,6 +38,10 @@ export interface ConnectItem {
   name: string;
   family: string;
   category: ConnectCategoryId;
+  /** Familia comercial del escaparate (clasificación editorial, shared/connectShelves.ts). */
+  shelf: string;
+  /** «Orden de presentación» publicado (null si el catálogo no lo dice). */
+  sortOrder: number | null;
   kind: "module" | "quantity";
   metric: string | null;
   step: number | null;
@@ -61,6 +66,8 @@ export interface ConnectItem {
   state: ConnectState;
   /** Solo en la empresa corporativa interna: texto del estado propio de su licencia (Piloto interno, Requiere configuración…). */
   corporateLabel?: string;
+  /** Texto corto del estado cuando el genérico no basta («En preparación» frente a «Próximamente»). */
+  stateLabel?: string;
   /** Grupo de filtro de la empresa interna (solo con contexto corporativo). */
   corporateKind?: import("../shared/connectCorporate").CorporateKind | null;
   reasons: string[];
@@ -232,12 +239,16 @@ export function buildConnectCatalog(
   // Elephant Phone es el nombre interno de la centralita: comercialmente es Elephant Voice (decisión del 25/12/2026), así que
   // no se muestra como producto aparte (sus licencias y su ficha siguen existiendo: la ficha redirige a Elephant Voice)
   const shownItems = catalog.items.filter((i) => (!isLegacy(i) || kept(i)) && shownInShowcase(i.key, plan) && i.key !== PHONE_ALIAS_KEY);
-  return shownItems.map((item): ConnectItem => {
+  const list = shownItems.map((item): ConnectItem => {
     const np = netProductOf(item.key);
     // Connect de contratación asistida (12/11/2026): se contrata aunque el catálogo diga «próximamente» o «en
     // preparación» (lo pendiente va como «en implantación»). Disponible, retirado o sin publicar: regla de siempre.
     // Las ampliaciones de capacidad del Core, igual (13/11/2026, shared/addonAssisted.ts)
-    const assistedConnect = item.commercialStatus === "available" || ["unpublished", "retired"].includes(String(item.commercialStatus)) ? null : assistedRegistryOf(item.key);
+    // CATALOG-01 (02/01/2027): lo publicado «En preparación» o «Próximamente» no se contrata por ninguna vía (ni un
+    // Connect asistido ni una ampliación de capacidad)
+    const notYet = isNotYetSellable(item.commercialStatus);
+    const registry = item.commercialStatus === "available" || ["unpublished", "retired"].includes(String(item.commercialStatus)) ? null : assistedRegistryOf(item.key);
+    const assistedConnect = notYet ? null : registry;
     const legacyDecl = isLegacy(item) ? (legacyOf(item.legacy) ?? (netProductOfLegacy(item.key) ? { replacedBy: netProductOfLegacy(item.key)!.key } : null)) : null;
     const successor = legacyDecl ? { key: legacyDecl.replacedBy, name: netProductOf(legacyDecl.replacedBy)?.name ?? productName(legacyDecl.replacedBy) } : null;
     const seed = seedOf(item.key);
@@ -311,7 +322,7 @@ export function buildConnectCatalog(
     const saleKind = offerSaleKind({ key: item.key, commercialStatus: item.commercialStatus, technicalStatus: technical, hasMonthlyPrice: !!monthlyPrice });
     const related = Array.from(new Set([...(c?.related ?? []), ...(c?.compatibleExtensions ?? [])])).filter((k) => k !== item.key && byKey.has(k) && !isLegacy(byKey.get(k)!) && shownInShowcase(k, plan));
     // Funcionalidades incluidas: las que publica el catálogo; si aún no las publica, las del registro de Net
-    const areas: NetArea[] = np ? (c?.includedFeatures ?? np.areas) : (assistedConnect?.areas ?? []);
+    const areas: NetArea[] = np ? (c?.includedFeatures ?? np.areas) : (registry?.areas ?? []);
     const split = netAvailabilitySplit({ areas });
     // Nunca sobre lo que ya se tiene en parte: un paquete con componentes contratados (o por licencia), o un módulo
     // incluido en un paquete contratado, se resuelve con el equipo (sustitución), no con un segundo contrato
@@ -321,8 +332,8 @@ export function buildConnectCatalog(
       valueProposition: c?.valueProposition ?? null,
       longDescription: c?.longDescription ?? null,
       problem: c?.problem ?? null,
-      // Net: los beneficios del producto unificado (los publicados antes comparaban con los submódulos sueltos)
-      benefits: np ? np.benefits : includedInPlan ? (c?.benefits ?? []).filter((b) => !PURCHASE_QUOTA.test(b)) : (c?.benefits ?? []),
+      // Lo publicado manda; el registro de Net solo cubre un producto sin ficha publicada
+      benefits: np && !c ? np.benefits : includedInPlan ? (c?.benefits ?? []).filter((b) => !PURCHASE_QUOTA.test(b)) : (c?.benefits ?? []),
       excludes: includedInPlan ? (c?.excludes ?? []).filter((x) => !PURCHASE_QUOTA.test(x)) : (c?.excludes ?? []),
       integrations: c?.integrations ?? [],
       coreIntegration: c?.coreIntegration ?? [],
@@ -347,6 +358,8 @@ export function buildConnectCatalog(
       name: np?.name ?? item.name,
       family: item.family,
       category: categoryOf(item),
+      shelf: shelfOf(item.key, categoryOf(item), card?.presentation?.shelf),
+      sortOrder: typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder) ? item.sortOrder : null,
       kind: item.kind,
       metric: item.metric,
       step: item.step,
@@ -360,15 +373,17 @@ export function buildConnectCatalog(
       ...(item.tiers?.length && !includedInPlan ? { tiers: item.tiers } : {}),
       ...(item.blockedReason && state === "available" && !includedInPlan ? { blockedReason: item.blockedReason } : {}),
       tagline: card?.tagline ?? (d?.tagline || null),
-      // Net: la descripción y lo incluido son los del producto unificado (no los de los antiguos submódulos)
-      description: np ? np.summary : (card?.description ?? (d?.description || null)),
+      // CATALOG-01: con ficha publicada manda su descripción (también vacía a propósito); sin ficha, la de Net o la semilla.
+      // Lo incluido de Net sigue siendo el desglose por áreas (disponible / en implantación)
+      description: card ? (card.description ?? np?.summary ?? null) : (np?.summary ?? (d?.description || null)),
       includes: np ? areas.map((a) => (a.features.every((f) => f.status === "coming_soon") ? `${a.title} (en implantación)` : a.title)) : pick(card?.includes, d?.includes ?? []),
       requirements: includedInPlan ? pick(card?.requirements, d?.requirements ?? []).filter((r) => !NOT_YET_REQUIREMENT.test(r)) : pick(card?.requirements, d?.requirements ?? []),
       forWho: c?.forWho ?? card?.presentation?.forWho ?? d?.presentation.forWho ?? null,
-      thirdPartyCosts: card?.thirdPartyCosts ?? d?.thirdPartyCosts ?? np?.note ?? null,
+      thirdPartyCosts: card ? (card.thirdPartyCosts ?? np?.note ?? null) : (d?.thirdPartyCosts ?? np?.note ?? null),
       dependencies: dependencies.map((k) => ({ key: k, name: productName(k) })),
       plans,
       state,
+      ...(item.commercialStatus === "in_preparation" && state === "coming_soon" ? { stateLabel: IN_PREPARATION_LABEL } : {}),
       reasons,
       icon: card?.presentation?.icon ?? d?.presentation.icon ?? null,
       // El destacado lo decide el catálogo central (la semilla solo destaca un plan, que no está en el panel)
@@ -386,18 +401,20 @@ export function buildConnectCatalog(
       includedInPlan,
       replaces,
       net: np
-        ? { licence: np.licence, segment: np.segment, summary: np.summary, benefits: np.benefits, areas, note: np.note ?? null, homePath: np.homePath, legacyContracted: replaces }
+        ? { licence: np.licence, segment: np.segment, summary: card?.description ?? np.summary, benefits: c?.benefits?.length ? c.benefits : np.benefits, areas, note: np.note ?? null, homePath: np.homePath, legacyContracted: replaces }
         : null,
       legacy: legacyDecl ? { replacedBy: successor } : null,
       assisted,
       // Lo contratado (o en activación tras el cobro) manda: la solicitud solo se muestra sobre lo que aún no se tiene
       request: state === "available" || state === "not_eligible" || state === "on_request" || state === "coming_soon" ? parseConnectRequestState(item.request) : null,
     };
-    // Familia Comunicaciones (Voice, Reception AI y WhatsApp AI): los textos salen de la fuente de verdad comercial
-    // (shared/connectComms.ts). Precio, estado, licencias, capacidades e imágenes siguen siendo los del catálogo.
+    // Familia Comunicaciones (Voice, Reception AI y WhatsApp AI). CATALOG-01: el contenido publicado en el CRM manda; los
+    // textos de shared/connectComms.ts son solo el respaldo de un producto SIN ficha publicada
     if (!isCommsKey(item.key)) return built;
-    const withText = applyCommsContent(item.key, built);
+    // La venta cruzada de la familia tiene su propio bloque: «Productos relacionados» no la repite
+    const withText = c ? { ...built, sheet: { ...built.sheet, related: built.sheet.related.filter((k) => !isCommsKey(k)) } } : applyCommsContent(item.key, built);
     // «Abrir módulo» de Elephant Voice lleva a la centralita (no a «Llamadas IA», que ahora es de Reception AI)
     return item.key === VOICE_KEY && withText.openPath ? { ...withText, openPath: COMMS_IDENTITY[VOICE_KEY].openPath } : withText;
   });
+  return list.sort(compareShowcase);
 }

@@ -75,11 +75,11 @@ describe("10 preguntas de aceptación", () => {
     expect(byId.q1.verdict).toBe("reliable");
     expect(byId.q2.verdict).toBe("reliable");
     // Hallazgo medido: los 4 precios SÍ constan en el catálogo, pero la recuperación léxica no los encuentra con «cuánto cuesta cada módulo»
-    // (vocabulario distinto: cuesta/módulo vs precio/mes). Lo mismo con «demostración» (un solo término en el cuerpo no alcanza la puntuación mínima).
+    // (vocabulario distinto: cuesta/módulo vs precio/mes). «Demostración» ya se encuentra: una palabra poco común que explica toda la consulta basta.
     expect(byId.q5.missing).toEqual([]);
     expect(byId.q5.retrievalGap).toBe(true);
     expect(byId.q5.verdict).not.toBe("reliable");
-    expect(byId.q8.retrievalGap).toBe(true);
+    expect(byId.q8.retrievalGap).toBe(false);
     for (const id of ["q3", "q4", "q6", "q7", "q9", "q10"]) {
       expect(byId[id].verdict).not.toBe("reliable");
       expect(byId[id].missing.length).toBeGreaterThan(0);

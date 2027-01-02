@@ -15,6 +15,8 @@ import type { KnowledgeService } from "../service";
 export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
 export const VOICE_TOOL_LIMITS = { maxChars: 1600, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
 export const VOICE_TOOL_FALLBACK = "No tengo ese dato; el equipo le contactará.";
+/** La consulta solo tenía palabras genéricas: no se recomienda nada a ciegas ni se niega el dato. */
+export const VOICE_TOOL_CLARIFY = "La consulta es demasiado general. Pide que concrete sobre qué pregunta o qué necesita resolver, y vuelve a consultar con ese dato.";
 
 export const voiceToolContract = {
   name: VOICE_KNOWLEDGE_TOOL_NAME,
@@ -57,7 +59,9 @@ export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args:
     if (!svc) return VOICE_TOOL_FALLBACK;
     const r = await svc.forConsumer({ channel: "voice", assistant: "voice-tool" }, parsed.data.pregunta, { limit: VOICE_TOOL_LIMITS.maxFragments, maxChars: VOICE_TOOL_LIMITS.maxChars });
     const hits = r.retrieval?.hits ?? [];
-    if (!["ok", "stale", "conflicting"].includes(r.state) || hits.length === 0) return VOICE_TOOL_FALLBACK;
+    if (!["ok", "stale", "conflicting"].includes(r.state)) return VOICE_TOOL_FALLBACK;
+    if (r.retrieval?.needsDetail) return VOICE_TOOL_CLARIFY;
+    if (hits.length === 0) return VOICE_TOOL_FALLBACK;
     const parts: string[] = [];
     let used = 0;
     for (const h of hits.slice(0, VOICE_TOOL_LIMITS.maxFragments)) {

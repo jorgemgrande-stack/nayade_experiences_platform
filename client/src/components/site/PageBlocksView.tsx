@@ -45,6 +45,7 @@ import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts"
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
+import { backgroundRuns, type BackgroundRun } from "@shared/studio/backgroundRuns";
 import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
@@ -1311,6 +1312,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
           editing={!!ed}
           activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
           locale={locale}
+          device={ed?.device}
         />
       ) : items.length ? (
         <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null} intervalMs={(Number(d.interval) || 5) * 1000} itemSeconds={items.map((g) => g.seconds)}>
@@ -1448,6 +1450,7 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
         editing={!!ed}
         activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
         locale={locale}
+        device={ed?.device}
         flat
       />
     </section>
@@ -2078,6 +2081,23 @@ function PriceBoxBlock({ b, first, preview }: { b: BlockOf<"pricebox">; first: b
   );
 }
 
+/** Tarjeta destacada: desplazamiento (solo desde 768 px), borde y sitio del distintivo. Lo de serie es el aspecto de siempre. */
+const FEATURED_LIFT = { sm: "md:-translate-y-2", none: "", md: "md:-translate-y-4", lg: "md:-translate-y-6" } as const;
+const FEATURED_BORDER = {
+  accent: "border-primary shadow-lg ring-1 ring-primary",
+  thick: "border-2 border-primary shadow-lg ring-2 ring-primary",
+  thin: "border-primary shadow-lg",
+  none: "border-border shadow-lg",
+} as const;
+const BADGE_POSITION = {
+  top: "absolute -top-3 left-1/2 -translate-x-1/2",
+  left: "absolute -top-3 left-6",
+  right: "absolute -top-3 right-6",
+  inside: "mb-3 self-start",
+} as const;
+/** Sitio del selector mensual/anual; «header» lo pone a la derecha del título (en móvil, debajo). */
+const BILLING_POSITION = { center: "mx-auto mb-8", left: "mr-auto mb-8", right: "ml-auto mb-8", header: "mx-auto md:mx-0 md:shrink-0" } as const;
+
 const PRICE_COLS: Record<number, string> = { 1: "max-w-md mx-auto", 2: "md:grid-cols-2 max-w-4xl mx-auto", 3: "md:grid-cols-3", 4: "md:grid-cols-2 lg:grid-cols-4", 5: "md:grid-cols-3", 6: "md:grid-cols-3" };
 
 /** Tabla de precios: los importes son textos de la empresa (no se cobra desde aquí). */
@@ -2112,16 +2132,17 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
     applyPeriodFromUrl(cfg);
     return registerPeriodControl();
   }, [toggle, cfg]);
-  return (
-    <section className="container py-10 md:py-14">
-      {(d.title || d.intro || ed) && (
-        <div className="mx-auto mb-8 max-w-2xl text-center md:mb-10">
-          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
-          <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
-        </div>
-      )}
-      {toggle && (
-        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+  const position = d.billingPosition ?? "center";
+  const inHeader = toggle && position === "header";
+  const hasHeading = !!(d.title || d.intro || ed);
+  const heading = hasHeading && (
+    <div className={inHeader ? "max-w-2xl text-center md:text-left" : "mx-auto mb-8 max-w-2xl text-center md:mb-10"}>
+      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+      <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
+    </div>
+  );
+  const selector = toggle && (
+        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className={cn(BILLING_POSITION[position] ?? BILLING_POSITION.center, "flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold")}>
           {([false, true] as const).map((isAnnual) => (
             <button
               key={String(isAnnual)}
@@ -2139,6 +2160,19 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           ))}
           <span className="sr-only" role="status" aria-live="polite">{annual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}</span>
         </div>
+  );
+  return (
+    <section className="container py-10 md:py-14">
+      {inHeader ? (
+        <div className={cn("mb-8 flex flex-col items-center gap-4 md:mb-10 md:flex-row md:items-end", hasHeading ? "md:justify-between" : "md:justify-end")}>
+          {heading}
+          {selector}
+        </div>
+      ) : (
+        <>
+          {heading}
+          {selector}
+        </>
       )}
       <div {...geoAttr(b, "content")} className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
@@ -2158,6 +2192,7 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   const status = usePriceProjection(effRead, lang);
   const view = linked ? linkedPriceView(effRead, status, lang) : null;
         const hl = p.highlighted === "on";
+        const badgeAt = d.badgePosition ?? "top";
         // Un plan enlazado nunca usa los precios manuales (tampoco los anuales): su tarifa la gobierna el selector vía `effRead`
         const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
         const price = useAnnual ? p.priceAnnual! : p.price;
@@ -2171,9 +2206,9 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
   const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
   return (
-          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
+          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? cn(FEATURED_BORDER[d.featuredBorder ?? "accent"], FEATURED_LIFT[d.featuredLift ?? "sm"]) : "border-border", sk.cls)}>
             {sk.layers}
-            {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
+            {hl && badgeAt !== "none" && <span className={cn(BADGE_POSITION[badgeAt], "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground", p.badge && "w-max max-w-[calc(100%-3rem)] text-center [overflow-wrap:anywhere]")}>{p.badge || recommended}</span>}
             <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
             <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
             {view ? (
@@ -2884,7 +2919,10 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const siteLocale = useSiteLocale().locale;
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
-  const renderLink = (href: string, children: ReactNode, className?: string) => (
+  // Un enlace con apariencia de texto no recibe la precisión de los botones del bloque
+  const renderLink = (href: string, children: ReactNode, className?: string, plain?: boolean) => plain ? (
+    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+  ) : (
     <SmartLink href={href} preview={preview} data-bx-btn={b.bx ? "" : undefined} className={className}>{children}</SmartLink>
   );
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
@@ -3811,16 +3849,19 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
     <>
       {layers.map((l, i) => {
         const common = { opacity: l.opacity / 100, mixBlendMode: l.blend === "normal" ? undefined : l.blend } as CSSProperties;
+        // Capa oculta en algún tamaño: marca propia y su regla con los cortes del sitio
+        const hide = l.hideOn?.join("-");
+        const node = (el: ReactNode) => (hide ? <Fragment key={i}><style>{hideCss(l.hideOn, [`[data-bg-hide="${hide}"]`])}</style>{el}</Fragment> : el);
         if (l.kind === "image" && (l.size !== undefined || l.repeat)) {
           // Tamaño propio o mosaico: va como fondo CSS (la imagen normal se ajusta con object-fit)
           const bgStyle: CSSProperties = { ...common, backgroundImage: `url("${l.url}")`, backgroundRepeat: l.repeat ? "repeat" : "no-repeat", backgroundSize: l.size !== undefined ? `${l.size}% auto` : l.fit === "contain" ? "contain" : "cover", backgroundPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position ?? "center" };
-          return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={bgStyle} />;
+          return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={bgStyle} />);
         }
         if (l.kind === "image") {
-          return <img key={i} {...responsiveImage(l.url, IMAGE_SIZES.cover)} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
+          return node(<img key={i} {...responsiveImage(l.url, IMAGE_SIZES.cover)} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer data-bg-hide={hide} className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />);
         }
         const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
-        return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
+        return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />);
       })}
     </>
   );
@@ -4576,6 +4617,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
         editing={!!ed}
         activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
         locale={locale}
+        device={ed?.device}
       />
     </section>
   );
@@ -4812,11 +4854,32 @@ function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; 
 }
 
 const withReactCss = (css: string, node: ReactNode): ReactNode => (css ? <><style>{css}</style>{node}</> : node);
+
+/** Envuelve cada tramo de fondo continuo en una caja con las capas del primer bloque, detrás de todos ellos. */
+function withBackgroundRuns(blocks: PageBlock[], runs: BackgroundRun[], nodes: ReactNode[]): ReactNode[] {
+  if (!runs.length) return nodes;
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const r of runs) {
+    out.push(...nodes.slice(at, r.from));
+    const first = blocks[r.from];
+    out.push(
+      <div key={`span-${first.id}`} className="relative isolate" data-bg-span={first.id}>
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><ExtraLayers layers={first.layers!} /></div>
+        {nodes.slice(r.from, r.to + 1)}
+      </div>,
+    );
+    at = r.to + 1;
+  }
+  out.push(...nodes.slice(at));
+  return out;
+}
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
-  return (
-    <>
-      {blocks.map((b, i) => {
+  // Fondo continuo: las capas de estos bloques se pintan en un envoltorio común, no en cada bloque
+  const spans = backgroundRuns(blocks);
+  const shared = new Set(spans.map((s) => blocks[s.from].id));
+  const nodes = blocks.map((b, i) => {
         const reactLay = !!(b.interact?.react ?? []).some((r) => r.pos || r.box);
         const inner = (
           <BlockCtx.Provider value={b}>
@@ -4824,7 +4887,9 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             <LinkedTarget id={b.id}>
             {/* ES-038: reacciones, visibilidad y eventos del bloque (en el lienzo de edición no se ejecuta nada) */}
             <IxBlock block={b}>
-              {(eb) =>
+              {(ixb) => {
+                const eb = shared.has(b.id) ? { ...ixb, layers: undefined } : ixb;
+                return (
                 /* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */
                 eb.type === "modal" ? (
                   renderBlock(eb, false, preview || !!ed, pageTitle)
@@ -4837,7 +4902,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                     // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
                     // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
                     withReactCss(
-                      reactLay && eb !== b ? layoutCss(eb) : "",
+                      reactLay && ixb !== b ? layoutCss(eb) : "",
                       <LinkFrame b={eb} preview={preview}>
                         <StyleFrame block={eb} edit={false}>
                           {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
@@ -4846,7 +4911,8 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                     )
                   )
                 )
-              }
+                );
+              }}
             </IxBlock>
             </LinkedTarget>
             </FxTarget>
@@ -4873,7 +4939,10 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
         ) : (
           <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
         );
-      })}
+  });
+  return (
+    <>
+      {withBackgroundRuns(blocks, spans, nodes)}
       {ed && <EndDropZone ed={ed} index={blocks.length} empty={blocks.length === 0} parent={parent} col={col} />}
     </>
   );

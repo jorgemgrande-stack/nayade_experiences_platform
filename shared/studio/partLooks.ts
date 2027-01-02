@@ -54,7 +54,7 @@ export function normalizePartLooks(raw: unknown, h: Helpers): PartLooks | undefi
 }
 
 /** Selectores de una parte en cada estado. */
-export interface PartSelectors { base: string; hover: string; selected?: string; focus: string; /** Se puede enfocar: el foco sigue visible aunque tenga sombras propias */ focusable?: boolean }
+export interface PartSelectors { base: string; hover: string; selected?: string; focus: string; /** Contenedor enfocable cuyo anillo sobra si la parte tiene contorno de foco propio */ outerRing?: string; /** Se puede enfocar: el foco sigue visible aunque tenga sombras propias */ focusable?: boolean }
 
 export function partLookCss(looks: PartLooks | undefined, resolve: (target: string, index: number | undefined) => PartSelectors | null): string {
   if (!looks) return "";
@@ -81,6 +81,7 @@ export function partLookCss(looks: PartLooks | undefined, resolve: (target: stri
     if (look.hover) rule(sel.hover, lookDeclarations(look.hover, base, true), "(hover:hover)");
     if (look.selected && sel.selected) rule(sel.selected, lookDeclarations(look.selected, base, true));
     if (look.focus) rule(sel.focus, lookDeclarations(look.focus, base, true));
+    if (look.focus?.outline && sel.outerRing) rule(sel.outerRing, ["outline:none"]);
     if (look.hover || look.selected || look.focus || look.transition) {
       const t = look.transition ?? { ms: 200, ease: "ease" as const };
       rule(sel.base, [`transition:${t.ms === 0 ? "none" : ["opacity", "background-color", "color", "border-color", "border-radius", "box-shadow", "translate", "scale"].map((p) => `${p} ${t.ms}ms ${t.ease}`).join(", ")}`]);
@@ -119,7 +120,9 @@ export function iconPartSelectors(blockId: string) {
       base: `:root ${root} ${box}`,
       hover: `:root ${root}:hover ${box}`,
       selected: on.flatMap((s) => [`:root ${s} ${root} ${box}`, `:root ${root} ${s} ${box}`]).join(","),
-      focus: `:root ${root} :focus-visible ${box}`,
+      // El foco puede estar dentro (enlace) o fuera: el nodo pulsable de un diagrama envuelve al bloque
+      focus: `:root ${root} :focus-visible ${box},:root :focus-visible ${root} ${box}`,
+      outerRing: `:root [data-ix-block]:focus-visible:has(${root})`,
     };
   };
 }

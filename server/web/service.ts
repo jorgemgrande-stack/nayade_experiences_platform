@@ -278,7 +278,8 @@ export class WebAdminService {
     const now = this.now();
     const e = await this.d.store.setPublication(cur.id, {
       publication: "published",
-      published: publicView(kind, draft, { policy: !!this.d.commercialPolicy }),
+      // El orden de presentación se publica con la ficha: guardar un borrador no mueve el escaparate
+      published: { ...publicView(kind, draft, { policy: !!this.d.commercialPolicy }), ...(kind === "product" ? { sortOrder: cur.sortOrder } : {}) },
       publishedVersion: cur.draftVersion,
       publishedAt: now,
       publishedBy: author,
@@ -321,7 +322,9 @@ export class WebAdminService {
   async republishVersion(kind: EntryKind, key: string, version: number, expectedPublished: number, author: string, note: string): Promise<WebEntry> {
     const cur = await this.must(kind, key);
     if (cur.publication !== "published" || cur.publishedVersion !== expectedPublished) throw new WebError("version_conflict", `Lo publicado cambió (v${cur.publishedVersion ?? "—"}, se esperaba v${expectedPublished})`);
-    const published = await this.publishedViewOf(kind, key, version);
+    // El orden de presentación no vive en el historial de versiones: se conserva el publicado
+    const order = (cur.published as { sortOrder?: unknown } | null)?.sortOrder;
+    const published = { ...(await this.publishedViewOf(kind, key, version)), ...(typeof order === "number" ? { sortOrder: order } : {}) };
     const now = this.now();
     const e = await this.d.store.setPublication(cur.id, { publication: "published", published, publishedVersion: version, publishedAt: now, publishedBy: author, updatedAt: now, updatedBy: author });
     await this.audit(kind, key, "publish", author, `Vuelve a publicarse la v${version} (${note})`);
@@ -447,7 +450,9 @@ export class WebAdminService {
         const own = prices.filter((p) => p.entryId === e.id);
         const list = [...own.filter((p) => p.status === "approved").map((p) => publicPrice(p)), ...(preview ? own.filter((p) => p.status === "draft").map((p) => publicPrice(p, true)) : [])];
         // Modalidad comercial EFECTIVA (aditiva): lo que la plataforma puede entregar, nunca más de lo configurado
-        return { ...b, key: e.key, family: e.family as string, sortOrder: e.sortOrder, prices: list, offer: effectiveOffer({ ...b, prices: list }) };
+        // Lo publicado antes de CATALOG-01 no llevaba el orden: se usa el de la entrada
+        const order = !preview && typeof (b as { sortOrder?: unknown }).sortOrder === "number" ? (b as unknown as { sortOrder: number }).sortOrder : e.sortOrder;
+        return { ...b, key: e.key, family: e.family as string, sortOrder: order, prices: list, offer: effectiveOffer({ ...b, prices: list }) };
       });
     const productKeys = new Set(products.map((p) => p.key));
     const promotions = entries
