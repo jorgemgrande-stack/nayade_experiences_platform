@@ -3,7 +3,7 @@
  * selectores :hover / :active / :focus-visible / [aria-disabled]. Solo se emite lo que el bloque configura. Todo valor sale de
  * números ya acotados y de listas cerradas (ver `look.ts`), nunca de texto libre.
  */
-import { gradientCss, type BlockLook, type LookEdge, type LookFill, type LookGlow, type LookShadow, type LookState, FILTER_RANGE, LOOK_CORNERS, LOOK_FILTERS, LOOK_SIDES } from "./look";
+import { gradientCss, type BlockLook, type LookEdge, type LookFill, type LookGlow, type LookPlate, type LookShadow, type LookState, FILTER_RANGE, LOOK_CORNERS, LOOK_FILTERS, LOOK_SIDES } from "./look";
 import { partColorCss } from "./parts";
 import { DEVICE_MEDIA } from "./responsive";
 
@@ -94,6 +94,15 @@ export function lookDeclarations(s: LookState, base: LookState | undefined, plat
   return out;
 }
 
+/** Relleno de la placa: un color, degradado en línea de 2 o 3 paradas o cónico (alrededor del centro, cerrando en el primer color). */
+function plateFill(p: LookPlate): string {
+  const first = color(p.color, p.alpha);
+  if (!p.color2) return first;
+  const stops = [first, color(p.color2, p.alpha), ...(p.color3 ? [color(p.color3, p.alpha)] : [])];
+  if (p.shape === "conic") return `conic-gradient(from ${n(p.angle ?? 135)}deg,${[...stops, first].join(",")})`;
+  return p.color3 ? `linear-gradient(${n(p.angle ?? 135)}deg,${stops.join(",")})` : gradientCss("linear", stops[0], stops[1], p.angle);
+}
+
 /** Borde en degradado y placa desplazada: van en pseudoelementos (o en las propias imágenes), así no tocan el contenido. */
 function decorRules(sel: string, s: LookState, base?: LookState): Array<[string, string[]]> {
   const out: Array<[string, string[]]> = [];
@@ -115,8 +124,8 @@ function decorRules(sel: string, s: LookState, base?: LookState): Array<[string,
     }
   }
   if (plate) {
-    const fill = plate.color2 ? gradientCss("linear", color(plate.color, plate.alpha), color(plate.color2, plate.alpha), plate.angle) : color(plate.color, plate.alpha);
-    out.push([`${sel}::after`, ['content:""', "position:absolute", `inset:${n(plate.inset ?? 0)}px`, "border-radius:inherit", `background:${fill}`, `transform:translate(${n(plate.x)}px,${n(plate.y)}px) rotate(${n(plate.rotate ?? 0)}deg)`, "pointer-events:none", "z-index:-1"]]);
+    const fill = plateFill(plate);
+    out.push([`${sel}::after`, ['content:""', "position:absolute", `inset:${n(plate.inset ?? 0)}px`, "border-radius:inherit", `background:${fill}`, `transform:translate(${n(plate.x)}px,${n(plate.y)}px) rotate(${n(plate.rotate ?? 0)}deg)`, "pointer-events:none", "z-index:-1", ...(plate.blur ? [`filter:blur(${n(plate.blur)}px)`] : [])]]);
   }
   return out;
 }

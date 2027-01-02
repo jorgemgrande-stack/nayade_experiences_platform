@@ -36,6 +36,11 @@ beforeAll(async () => {
   const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => NOW });
   await seedElephantSource(web, webStore);
   site = await web.site("published");
+  // Estados del catálogo vigente (02/01/2027): los Connect asistidos están «bajo solicitud». La semilla histórica aún trae
+  // algunos «próximamente», que desde CATALOG-01 no se contratan (se prueba abajo)
+  for (const p of site.catalog.products as Array<{ key: string; catalog?: { commercialStatus?: string } }>) {
+    if (CONNECT_ASSISTED.some((a) => a.key === p.key) && p.catalog && p.catalog.commercialStatus !== "available") p.catalog.commercialStatus = "on_request";
+  }
 });
 
 describe("Elephant Connect: contratación directa o asistida", () => {
@@ -59,11 +64,12 @@ describe("Elephant Connect: contratación directa o asistida", () => {
     expect(netAvailabilitySplit("connect-whatsapp-ai").available.join(" ")).not.toMatch(/Verificación/);
   });
 
-  it("la clase de venta: asistida para el registro (también «próximamente» o «en preparación»); retirado, no", () => {
+  it("la clase de venta: asistida para el registro bajo solicitud; «próximamente», «en preparación» o retirado, no", () => {
     const k = (key: string, commercialStatus: string, hasMonthlyPrice = true) => offerSaleKind({ key, commercialStatus, technicalStatus: "planned", hasMonthlyPrice });
     expect(k("connect-voice", "on_request")).toBe("assisted_contract");
-    expect(k("connect-copilot", "coming_soon")).toBe("assisted_contract");
-    expect(k("connect-pack-ai", "in_preparation")).toBe("assisted_contract");
+    // CATALOG-01: lo que aún no existe no se contrata por ninguna vía (antes, 12/11/2026, sí se contrataba asistido)
+    expect(k("connect-copilot", "coming_soon")).toBeNull();
+    expect(k("connect-pack-ai", "in_preparation")).toBeNull();
     expect(k("connect-voice", "on_request", false)).toBe("request_info");
     expect(k("connect-voice", "retired")).toBeNull();
     expect(k("connect-people", "available")).toBeNull();

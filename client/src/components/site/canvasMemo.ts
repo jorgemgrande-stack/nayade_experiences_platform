@@ -115,6 +115,8 @@ export interface CanvasItemProps {
   pageTitle?: string;
   /** Es el bloque que lleva el titular principal */
   first: boolean;
+  /** Sus capas de fondo las pinta el envoltorio común del tramo de fondo continuo */
+  sharedBg: boolean;
   /** Puntos de ruptura del sitio: el CSS por dispositivo se genera al pintar */
   breakpoints: unknown;
   /** Nombre del conjunto al que pertenece, si es de uno */

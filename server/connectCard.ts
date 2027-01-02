@@ -213,7 +213,7 @@ const cardSchema = loose({
   group: text(80),
   offer,
   prices: priceList,
-  presentation: loose({ icon: text(40), highlight: bool, forWho: text() }),
+  presentation: loose({ icon: text(40), highlight: bool, forWho: text(), shelf: text(63) }),
   commercial: loose({
     headline: text(),
     longDescription: text(MAX_LONG),
@@ -428,4 +428,26 @@ export function parseActivation(raw: unknown): ConnectActivation | null {
     renewal: oneOf(["active", "cancelled"] as const, o.renewal),
     canReactivate: o.canReactivate === true,
   };
+}
+
+/** Familias comerciales publicadas (`marketplace.shelves`), en su orden; lo que no tenga la forma esperada se ignora. */
+/** Referencias internas publicadas: nombre, orden y ficha (la ficha se lee después como cualquier otra). */
+export function parseMarketplaceInternal(marketplace: unknown): Record<string, { name: string; sortOrder: number; card: Record<string, unknown> }> {
+  const raw = marketplace && typeof marketplace === "object" ? (marketplace as { internal?: unknown }).internal : null;
+  const out: Record<string, { name: string; sortOrder: number; card: Record<string, unknown> }> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    const o = v as { name?: unknown; sortOrder?: unknown; card?: unknown } | null;
+    if (!o || typeof o.name !== "string" || !o.name.trim() || !o.card || typeof o.card !== "object") continue;
+    out[key] = { name: o.name.trim().slice(0, 80), sortOrder: typeof o.sortOrder === "number" ? o.sortOrder : 10, card: o.card as Record<string, unknown> };
+  }
+  return out;
+}
+
+export function parseMarketplaceShelves(raw: unknown): Array<{ key: string; title: string }> {
+  const list = (raw as { shelves?: unknown } | null | undefined)?.shelves;
+  return (Array.isArray(list) ? list : [])
+    .filter((s): s is { key: string; title: string } => !!s && typeof s.key === "string" && !!s.key && typeof s.title === "string" && !!s.title.trim())
+    .slice(0, 20)
+    .map((s) => ({ key: s.key, title: s.title.trim().slice(0, 80) }));
 }

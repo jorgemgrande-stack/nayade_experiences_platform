@@ -46,7 +46,7 @@ export interface LookGlow { color: string; size: number; alpha: number }
 /** Borde en degradado, de grosor `w` px. `target: "media"`: alrededor de las imágenes del bloque en lugar del bloque entero. */
 export interface LookRing { w: number; color: string; color2: string; angle: number; target?: "media" }
 /** Placa de color detrás del bloque, desplazada (x, y), girada y metida hacia dentro (`inset`) en px. */
-export interface LookPlate { color: string; color2?: string; angle?: number; alpha?: number; x: number; y: number; rotate?: number; inset?: number }
+export interface LookPlate { color: string; color2?: string; angle?: number; alpha?: number; x: number; y: number; rotate?: number; inset?: number; /** Tercera parada del degradado (con segundo color) */ color3?: string; /** Desenfoque de la placa (px) */ blur?: number; /** Degradado alrededor del centro (halo) en lugar de en línea */ shape?: "conic" }
 
 export interface LookState {
   ring?: LookRing;
@@ -176,12 +176,19 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
   if (isObj(raw.plate) && h.isColor(raw.plate.color)) {
     const p = raw.plate;
     const plate: LookPlate = { color: p.color as string, x: rng(p.x, -200, 200, 1) ?? 0, y: rng(p.y, -200, 200, 1) ?? 0 };
-    if (h.isColor(p.color2)) { plate.color2 = p.color2 as string; plate.angle = rng(p.angle, 0, 360, 0) ?? 135; }
+    if (h.isColor(p.color2)) {
+      plate.color2 = p.color2 as string;
+      plate.angle = rng(p.angle, 0, 360, 0) ?? 135;
+      if (h.isColor(p.color3)) plate.color3 = p.color3 as string;
+      if (p.shape === "conic") plate.shape = "conic";
+    }
+    const soft = rng(p.blur, 0, 120, 1);
+    if (soft) plate.blur = soft;
     const alpha = rng(p.alpha, 0, 100);
     if (alpha !== undefined && alpha !== 100) plate.alpha = alpha;
     const rotate = rng(p.rotate, -45, 45, 1);
     if (rotate) plate.rotate = rotate;
-    const inset = rng(p.inset, 0, 200, 0);
+    const inset = rng(p.inset, -200, 200, 0);
     if (inset) plate.inset = inset;
     out.plate = plate;
   }

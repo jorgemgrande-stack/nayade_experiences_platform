@@ -107,7 +107,7 @@ describe("el lienzo solo repinta lo que cambia", () => {
           { value: scene.lang },
           shown.map((b, i) =>
             createElement(CanvasItem, {
-              key: b.id, render: renderSpy, ed, block: b, index: i, count: shown.length, parent: null, col: 0, first: i === 0,
+              key: b.id, render: renderSpy, ed, block: b, index: i, count: shown.length, parent: null, col: 0, first: i === 0, sharedBg: false,
               breakpoints: "serie", group: null, groupStart: false, groupEnd: false, ...scene.props,
             } as CanvasItemProps),
           ),
@@ -172,6 +172,7 @@ describe("el lienzo solo repinta lo que cambia", () => {
       (s) => (s.props = { ...s.props, preview: true }),
       (s) => (s.props = { ...s.props, pageTitle: "Otra" }),
       (s) => (s.props = { ...s.props, breakpoints: "propios" }),
+      (s) => (s.props = { ...s.props, sharedBg: true }),
     ];
     for (const change of changes) expect(message(change)).toEqual(all);
   });

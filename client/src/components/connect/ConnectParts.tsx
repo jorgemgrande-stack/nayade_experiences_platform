@@ -527,7 +527,7 @@ export function ProductCard({
         <div aria-hidden="true" className="cx-card-shade absolute inset-0" />
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {item.sheet.promoLabel ? <span className="rounded-full cx-promo px-2.5 py-1 text-xs font-semibold shadow">{item.sheet.promoLabel}</span> : <span />}
-          <StatePill state={item.state} label={item.corporateLabel} inPlan={item.includedInPlan} unpaid={item.unpaid} className="ml-auto" />
+          <StatePill state={item.state} label={item.corporateLabel ?? (item.stateLabel ? px(item.stateLabel) : undefined)} inPlan={item.includedInPlan} unpaid={item.unpaid} className="ml-auto" />
         </div>
         <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
           <ProductIcon item={item} size="sm" />
@@ -537,13 +537,13 @@ export function ProductCard({
                 {item.name}
               </Link>
             </H>
-            {item.sheet.offer && item.sheet.offer !== CONNECT_STATE_SHORT[item.state] && <p className="mt-0.5 line-clamp-2 break-words text-xs font-medium text-white/85">{item.sheet.offer}</p>}
+            {item.sheet.offer && item.sheet.offer !== CONNECT_STATE_SHORT[item.state] && <p className="mt-0.5 break-words text-xs font-medium text-white/85">{item.sheet.offer}</p>}
           </div>
         </div>
         {item.sheet.media.card?.kind === "illustration" && <ImageKindNote kind="illustration" className="absolute right-3 top-11" />}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
-        {lead && <p className="line-clamp-4 break-words text-sm text-muted-foreground">{lead}</p>}
+        {lead && <p className="break-words text-sm text-muted-foreground">{lead}</p>}
         <RequestStateNote request={item.request} />
         <ActivationLine activation={plainActive(activation) ? { ...activation, state: "none" } : activation} />
         {/* Contrato con condiciones personalizadas: no se ofrece una compra que el sistema rechazaría; se dice qué hacer */}

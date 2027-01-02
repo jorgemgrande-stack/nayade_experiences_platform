@@ -61,8 +61,9 @@ describe("ampliaciones de capacidad: contratación asistida", () => {
   it("la clase de venta: asistida bajo solicitud o en preparación; disponible, retirado o sin publicar, la regla de siempre", () => {
     const k = (key: string, commercialStatus: string, hasMonthlyPrice = true) => offerSaleKind({ key, commercialStatus, technicalStatus: "partial", hasMonthlyPrice });
     expect(k("addon-user-essential", "on_request")).toBe("assisted_contract");
-    expect(k("addon-site-business", "in_preparation")).toBe("assisted_contract");
-    expect(k("addon-storage-10gb", "coming_soon")).toBe("assisted_contract");
+    // CATALOG-01 (02/01/2027): lo que está por llegar no se contrata (antes, 13/11/2026, sí por la vía asistida)
+    expect(k("addon-site-business", "in_preparation")).toBeNull();
+    expect(k("addon-storage-10gb", "coming_soon")).toBeNull();
     expect(k("addon-storage-10gb", "on_request", false)).toBe("request_info");
     // Fase 2: una ampliación disponible y comprable sigue con «Ampliar» (compra en línea), nunca con la asistida
     expect(k("addon-user-business", "available")).toBeNull();
@@ -79,20 +80,24 @@ describe("ampliaciones de capacidad: contratación asistida", () => {
     expect(card("addon-storage-10gb")).toMatchObject({ kind: "quantity", state: "on_request", assisted: { monthly: { kind: "monthly", amountCents: 500 } } });
     expect(primaryAction(card("addon-user-essential"), view)).toEqual(ASSISTED);
     expect(primaryAction(card("addon-storage-10gb"), view)).toEqual(ASSISTED);
-    for (const key of ["addon-user-business", "addon-site-business"]) {
+    // La sede está además «en preparación»: eso se dice antes que el plan
+    for (const [key, state] of [["addon-user-business", "not_eligible"], ["addon-site-business", "coming_soon"]] as const) {
       const c = card(key);
-      expect(c.state, key).toBe("not_eligible");
+      expect(c.state, key).toBe(state);
       expect(c.assisted, key).toBeNull();
       expect(primaryAction(c, view).kind, key).not.toBe("assisted");
     }
   });
 
-  it("marketplace Business: usuario Business, almacenamiento y sede (también «en preparación»), asistidos; el de Essential no", () => {
+  it("marketplace Business: usuario Business y almacenamiento asistidos; la sede «en preparación» no se contrata; el de Essential tampoco", () => {
     const items = panelCatalog(quoteCatalogFromSite(site).products, { version: "v", purchasesEnabled: true, site }).items;
     const out = buildConnectCatalog({ items }, [], NOW, "business");
     const view = { canPurchase: true, interestEnabled: true };
     const card = (key: string) => out.find((i) => i.key === key)!;
-    for (const [key, cents] of [["addon-user-business", 500], ["addon-storage-10gb", 500], ["addon-site-business", 1200]] as const) {
+    // CATALOG-01: publicada «En preparación», la sede adicional no ofrece contratación por ninguna vía
+    expect(card("addon-site-business")).toMatchObject({ state: "coming_soon", stateLabel: "En preparación", assisted: null, purchasable: false });
+    expect(primaryAction(card("addon-site-business"), view).kind).toBe("interest");
+    for (const [key, cents] of [["addon-user-business", 500], ["addon-storage-10gb", 500]] as const) {
       expect(card(key), key).toMatchObject({ state: "on_request", assisted: { monthly: { amountCents: cents } } });
       expect(primaryAction(card(key), view), key).toEqual(ASSISTED);
     }
@@ -115,10 +120,12 @@ describe("ampliaciones de capacidad: contratación asistida", () => {
     expect(impl.rows.map((o) => [o.companyId, o.solutionKey, o.status])).toEqual([[c.id, "addon-user-essential", "requested"]]);
     const again = await receivePanelRequest(d, "t9-tienda", body("clave-usu-0002", { message: "¿Cuándo?" }));
     expect(again).toMatchObject({ outcome: "duplicate", reference: impl.rows[0].reference });
-    // Sede adicional «en preparación»: se contrata (no «Me interesa»), pero es de Business
+    // CATALOG-01: sede adicional «en preparación»: ni implantación ni información, solo «Me interesa»
     await expect(receivePanelRequest(d, "t9-tienda", body("clave-sede-0001", { interest: "addon-site-business" }))).rejects.toMatchObject({ status: 409 });
-    await expect(receivePanelRequest(d, "t9-tienda", body("clave-sede-0002", { type: "waitlist", interest: "addon-site-business" }))).rejects.toMatchObject({ status: 409 });
+    await expect(receivePanelRequest(d, "t9-tienda", body("clave-sede-0002", { type: "info", interest: "addon-site-business" }))).rejects.toMatchObject({ status: 409 });
     expect(await store.list("leadRequests", {})).toHaveLength(1);
+    // Otra ampliación de otro plan (Business para una empresa Essential) se rechaza
+    await expect(receivePanelRequest(d, "t9-tienda", body("clave-usub-0001", { interest: "addon-user-business" }))).rejects.toMatchObject({ status: 409 });
 
     const t = templateFor("addon-user-essential");
     expect(t).toMatchObject({ key: "addon-user-essential", generic: false, name: "Implantación de Usuario adicional Essential" });

@@ -7,6 +7,7 @@ import { flatBlocks } from "@shared/studio/components";
 import { createContext, useContext, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { VecFrameFields } from "@/components/admin/studio/VecFrameFields";
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS } from "@shared/studio/parts";
@@ -242,7 +243,8 @@ export function VectorEditor({ block, update, icon = false, pageBlocks }: { bloc
         <fieldset key={s.id} className="space-y-2 rounded-md border border-border p-2" data-vec-shape={i}>
           <legend className="flex items-center gap-1 px-1 text-xs font-medium">{tx(KIND_LABEL[s.kind])} {i + 1}
             <button type="button" aria-label={tx("Quitar forma")} onClick={() => write({ ...vec, shapes: shapes.filter((_, j) => j !== i) }, `del${i}`)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button></legend>
-          {(s.kind === "rect" || s.kind === "ellipse") && (
+          {!icon && <VecFrameFields id={`${block.id}-s${i}`} shape={s} onChange={(p) => setShape(i, p)} />}
+          {(s.kind === "rect" || s.kind === "ellipse") && !s.frames && (
             <div className="grid grid-cols-4 gap-1">
               {(["x", "y", "w", "h"] as const).map((k) => <label key={k} className="space-y-1 text-xs text-muted-foreground">{k.toUpperCase()}<input type="number" step="any" value={s[k] ?? ""} onChange={(e) => setShape(i, { [k]: Number(e.target.value) })} className={fieldCls} /></label>)}
             </div>
@@ -265,7 +267,7 @@ export function VectorEditor({ block, update, icon = false, pageBlocks }: { bloc
               {s.maskOf && <span className="block">{tx("La forma recorta ese módulo y no se dibuja; sus medidas son porcentajes del módulo.")}</span>}
             </label>
           )}
-          {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
+          {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && !s.frames && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
           {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
           {!icon && <ReactFields id={`${block.id}-s${i}`} tabs={tabs} react={s.react} onChange={(r) => setShape(i, { react: r })} />}
           {!icon && <EmitFields id={`${block.id}-s${i}`} emit={s.emit} onChange={(e) => setShape(i, { emit: e })} />}

@@ -17,6 +17,7 @@ export const INTERNAL_COMMERCE_KEY = "internal-commerce";
 export function internalCommerceChannelItem(): ChannelCatalogItem {
   return {
     key: INTERNAL_COMMERCE_KEY,
+    sortOrder: 20,
     name: "Catálogo y comercio",
     family: "internal_module",
     kind: "module",
@@ -27,8 +28,9 @@ export function internalCommerceChannelItem(): ChannelCatalogItem {
     monthly: null,
     purchasable: false,
     card: {
-      tagline: "Productos, servicios, variantes, precios y descuentos propios de la empresa.",
-      description: "El catálogo del tenant: fichas de producto y servicio, categorías, variantes y precios, lugares de servicio y descuentos. Los planes y condiciones de contratación de Big Elephant siguen gestionándose en el CRM central.",
+      tagline: "Gestiona productos, servicios, categorías, variantes, precios y descuentos desde Elephant Core. Mantén organizada la oferta de tu negocio en un único catálogo.",
+      description: "Crea y actualiza las fichas de tus productos y servicios. Organiza la oferta por categorías, configura variantes y precios y administra los lugares de prestación de los servicios.\n\nGestiona descuentos y cupones propios y distribuye las tareas de edición y administración entre las personas autorizadas de tu empresa.",
+      commercial: { headline: "Organiza los productos y servicios de tu empresa.", valueProposition: "Gestiona productos, servicios, categorías, variantes, precios y descuentos desde Elephant Core. Mantén organizada la oferta de tu negocio en un único catálogo.", longDescription: "Crea y actualiza las fichas de tus productos y servicios. Organiza la oferta por categorías, configura variantes y precios y administra los lugares de prestación de los servicios.\n\nGestiona descuentos y cupones propios y distribuye las tareas de edición y administración entre las personas autorizadas de tu empresa." },
       includes: ["Productos y servicios", "Categorías", "Variantes y precios", "Lugares de servicio", "Descuentos y cupones", "Permisos de edición, publicación y administración por empleado"],
       requirements: ["Dominio técnico de la empresa activo"],
       dependencies: [],
@@ -46,6 +48,7 @@ const EXCLUDED_FAMILIES = new Set(["core_plan", "addon", "service"]);
 export function internalStudioChannelItem(): ChannelCatalogItem {
   return {
     key: INTERNAL_STUDIO_KEY,
+    sortOrder: 10,
     name: "Elephant Studio",
     family: "internal_module",
     kind: "module",
@@ -56,8 +59,9 @@ export function internalStudioChannelItem(): ChannelCatalogItem {
     monthly: null,
     purchasable: false,
     card: {
-      tagline: "Crea y publica las páginas de tu web, sin programar.",
-      description: "El editor visual de Elephant Core: páginas, secciones, formularios, biblioteca de medios y publicación con control de versiones. Es el mismo Studio que usan nuestros clientes.",
+      tagline: "Diseña, gestiona y publica tu página web desde Big Elephant. Crea páginas, organiza contenidos y recibe solicitudes mediante formularios desde un editor visual, sin necesidad de programar.",
+      description: "Construye y actualiza las páginas de tu web con el editor visual de Elephant Studio. Organiza secciones, imágenes, textos, formularios y contenidos desde el mismo entorno en el que gestionas tu empresa.\n\nTrabaja con borradores, revisa los cambios antes de publicarlos y recupera versiones anteriores cuando lo necesites. Gestiona también el blog, la biblioteca de medios, los idiomas y las opciones de posicionamiento disponibles en tu configuración.",
+      commercial: { headline: "Tu página web, conectada con toda tu empresa.", valueProposition: "Diseña, gestiona y publica tu página web desde Big Elephant. Crea páginas, organiza contenidos y recibe solicitudes mediante formularios desde un editor visual, sin necesidad de programar.", longDescription: "Construye y actualiza las páginas de tu web con el editor visual de Elephant Studio. Organiza secciones, imágenes, textos, formularios y contenidos desde el mismo entorno en el que gestionas tu empresa.\n\nTrabaja con borradores, revisa los cambios antes de publicarlos y recupera versiones anteriores cuando lo necesites. Gestiona también el blog, la biblioteca de medios, los idiomas y las opciones de posicionamiento disponibles en tu configuración." },
       includes: ["Editor visual de páginas y secciones", "Formularios y su bandeja de solicitudes", "Biblioteca de medios", "Blog y gestión editorial", "Web multidioma", "Dominio propio", "SEO técnico integrado", "Borradores, vista previa, publicación y versionado", "Permisos de edición y de publicación por empleado"],
       requirements: ["Dominio técnico de la empresa activo"],
       dependencies: [],
@@ -69,7 +73,12 @@ export function internalStudioChannelItem(): ChannelCatalogItem {
 }
 
 /** Oferta corporativa del canal: lo comercial menos planes base, ampliaciones y servicios, más Studio. */
-export function corporateChannelItems(items: readonly ChannelCatalogItem[]): ChannelCatalogItem[] {
+export function corporateChannelItems(items: readonly ChannelCatalogItem[], published: Record<string, { name: string; sortOrder: number; card: Record<string, unknown> }> = {}): ChannelCatalogItem[] {
   const own = items.filter((i) => !EXCLUDED_FAMILIES.has(String(i.family)) && i.key !== INTERNAL_STUDIO_KEY && i.key !== INTERNAL_COMMERCE_KEY);
-  return [internalStudioChannelItem(), internalCommerceChannelItem(), ...own];
+  // Lo publicado desde el CRM sustituye a la ficha de partida (también en sus campos vacíos); lo demás no cambia
+  const internal = [internalStudioChannelItem(), internalCommerceChannelItem()].map((i) => {
+    const p = published[i.key];
+    return p ? ({ ...i, name: p.name, sortOrder: p.sortOrder, card: p.card } as unknown as ChannelCatalogItem) : i;
+  });
+  return [...internal, ...own];
 }

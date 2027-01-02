@@ -29,6 +29,8 @@ beforeAll(async () => {
   const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => NOW });
   await seedElephantSource(web, webStore);
   site = await web.site("published");
+  // WhatsApp AI está «bajo solicitud» en el catálogo vigente (la semilla histórica lo trae como aún no disponible)
+  for (const p of site.catalog.products as Array<{ key: string; catalog?: { commercialStatus?: string } }>) if (p.key === "connect-whatsapp-ai" && p.catalog) p.catalog.commercialStatus = "on_request";
 });
 
 describe("etapas", () => {

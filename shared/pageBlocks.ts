@@ -71,7 +71,7 @@ export const BLOCK_TYPES = [
   "breadcrumbs",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; ctaLabel?: string; ctaUrl?: string; ctaStyle?: "outline" | "primary" | "link" }
-export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string; /** Solo filas de grupo */ fold?: "on" | "off"; note?: string }
+export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string; /** Solo filas de grupo */ fold?: "on" | "off"; note?: string; /** Fila que sigue a la vista con su grupo plegado */ pin?: "on" | "off" }
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
 export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
@@ -189,7 +189,7 @@ export interface BlockDataMap {
   /** Cotizador (CAP-09): `defaultPlan` = clave de plan del catálogo; `visibleKeys` = claves visibles (una por línea; vacío = todos) */
   quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string } & QuoteBlockExtra;
   /** Configurador comercial: como el Cotizador, más el texto del botón de prueba gratuita y las rutas de contratación, solicitud y prueba (del propio sitio o https) */
-  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
+  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string; /** Apariencia del enlace de prueba gratuita */ trialStyle?: "button" | "link" } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { eyebrow?: string; title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; imageRatio?: "auto" | "16-10" | "16-9" | "3-2" | "4-3" | "1-1"; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff; numberSize?: string; numberRadius?: string;
@@ -197,7 +197,7 @@ export interface BlockDataMap {
     selector?: "show" | "hide"; selectorStyle?: "underline" | "pills" | "segmented"; selectorBarColor?: string; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off"; /** Por debajo de 900 px: desplazar (de serie) o apilar, con o sin cabecera fija */ narrow?: "scroll" | "stack" | "stackHeader" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
   /** Migas de pan: sin texto propio, salen de los ajustes de la página */
@@ -270,6 +270,8 @@ export interface BlockDataMap {
     priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
   pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string;
+    /** Presentación de la tarjeta destacada y sitio del selector; sin valor, el aspecto de siempre */
+    badgePosition?: "top" | "left" | "right" | "inside" | "none"; featuredLift?: "sm" | "none" | "md" | "lg"; featuredBorder?: "accent" | "thick" | "thin" | "none"; billingPosition?: "center" | "left" | "right" | "header";
     /** CAP-04: páginas de contratación (una por línea o separadas por comas), nombres de parámetro y valores del periodo; vacío = /contratacion?plan=…&periodo=mensual|anual */
     contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Cifras destacadas, con recuento animado al aparecer */
@@ -301,6 +303,8 @@ export interface BlockDataMap {
     successTitle: string; successMessage: string; invalidMessage: string; closedMessage: string; rateLimitedMessage: string; errorMessage: string; fallbackLabel: string; fallbackUrl: string;
     /** CAP-08 reutilizable: sectores propios («clave|Etiqueta» por línea; vacío = los de serie), espera entre reenvíos, textos por causa de error y etiqueta de procedencia */
     sectors: string; resendWaitSeconds: string; networkMessage: string; unreadableMessage: string; waitText: string; originTag: string;
+    /** Colocación de la pareja sector y país; sin valor, en paralelo desde 640 px */
+    pairLayout?: "auto" | "stack" | "always";
     checkingText: string; readyTitle: string; readyText: string; readyLinkLabel: string; readyEndsText: string; pendingTitle: string; pendingText: string; invalidLinkTitle: string; invalidLinkText: string; resendLabel: string; resendDone: string;
     tone: "soft" | "dark" | "brand";
   };
@@ -465,6 +469,8 @@ export interface PricingPlan {
   /** Estilo del botón principal y segundo botón (texto, destino y estilo) */
   buttonStyle?: "auto" | ButtonStyle;
   button2Label?: string; button2Url?: string; button2Style?: ButtonStyle;
+  /** Texto del distintivo del plan destacado; vacío = «Recomendado» en el idioma de la página */
+  badge?: string;
 }
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
@@ -510,6 +516,8 @@ export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
  * Todo lo que son claves (`planKeys`, `hiddenMetrics`…) se elige con selectores sobre el catálogo de la fuente elegida, nunca a mano.
  */
 export interface QuoteBlockExtra {
+  /** Barra de total fija abajo en pantallas estrechas */
+  mobileBar?: "off" | "on";
   /** `granted` (de serie, el catálogo concedido) o `own` (el catálogo propio de la empresa de la web). */
   source?: "granted" | "own";
   planKeys?: string;

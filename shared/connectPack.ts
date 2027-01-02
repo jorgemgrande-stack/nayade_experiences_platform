@@ -108,6 +108,8 @@ export function packOverallStatus(states: ReadonlyArray<string | undefined>): Ex
 
 export const PACK_UI = {
   featuredBadge: t("Pack completo", "Komplettpaket"),
+  ownedBadge: t("Ya lo tienes", "Bereits vorhanden"),
+  managePack: t("Gestionar Elephant Connect", "Elephant Connect verwalten"),
   featuredTag: t("Mejor precio conjunto", "Bester Gesamtpreis"),
   featuredCta: t("Descubrir Elephant Connect", "Elephant Connect entdecken"),
   featuredTitle: t("Elephant Connect: tu centralita, tu recepcionista virtual y tu WhatsApp, en una sola suscripción.", "Elephant Connect: deine Telefonanlage, deine virtuelle Rezeptionistin und dein WhatsApp in einem Abonnement."),

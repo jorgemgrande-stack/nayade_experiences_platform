@@ -53,6 +53,8 @@ export interface PanelCatalogItem {
   activation: PanelActivation | null;
   /** Producto heredado (retirado de la venta, 09/11/2026): la solución que lo incluye; null si se vende con normalidad. */
   legacy: { replacedBy: string } | null;
+  /** «Orden de presentación» publicado (null: el producto no lo tiene). */
+  sortOrder: number | null;
 }
 
 type Img = { src: string; alt: string; caption?: string; mobileSrc?: string; focal?: { x: number; y: number }; kind?: "screenshot" | "illustration"; srcset?: { webp: string; avif: string } };
@@ -86,7 +88,7 @@ export interface PanelCard {
   compatibleWith: string[];
   thirdPartyCosts: string | null;
   group: string | null;
-  presentation: { icon: string | null; color: string | null; highlight: boolean; forWho: string | null };
+  presentation: { icon: string | null; color: string | null; highlight: boolean; forWho: string | null; shelf: string | null };
   commercial: {
     headline: string;
     valueProposition: string;
@@ -187,7 +189,7 @@ export function panelCard(p: Record<string, unknown>, visible: ReadonlySet<strin
     compatibleWith: strs(p.compatibleWith),
     thirdPartyCosts: strOrNull(p.thirdPartyCosts),
     group: strOrNull(cat.group),
-    presentation: { icon: strOrNull(pres.icon), color: strOrNull(pres.color), highlight: pres.highlight === true, forWho: strOrNull(pres.forWho) },
+    presentation: { icon: strOrNull(pres.icon), color: strOrNull(pres.color), highlight: pres.highlight === true, forWho: strOrNull(pres.forWho), shelf: strOrNull(pres.shelf) },
     commercial: m
       ? {
           headline: str(m.headline),
@@ -329,6 +331,7 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
       legacy: p.legacy ? { replacedBy: p.legacy.replacedBy } : null,
       // Estado técnico publicado: decide la contratación asistida de Elephant Net (shared/netOffer.ts)
       technicalStatus: p.technicalStatus,
+      sortOrder: typeof published.get(p.key)?.sortOrder === "number" ? (published.get(p.key)!.sortOrder as number) : null,
     });
   }
   // Las fichas, cuando ya se sabe qué ve la empresa (relacionados solo entre productos visibles)
@@ -339,7 +342,9 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
   attachProductTiers(items);
-  return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
+  const marketplace = panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null });
+  const internal = marketplace.internal && Object.fromEntries(Object.entries(marketplace.internal).map(([key, r]) => [key, { name: r.name, sortOrder: r.sortOrder, card: panelCard(r.source, visible) }]));
+  return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: internal ? ({ ...marketplace, internal } as unknown as typeof marketplace) : marketplace, plans: panelPlans(products, published, plan) };
 }
 
 /**
@@ -410,6 +415,8 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
         // Condiciones personalizadas con el pago abierto: contrata en línea cualquier módulo disponible, sin mirar su plan
         const authorized = !!mine && mine.anyPlan && !mine.closed;
         const catalog = panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !mine?.closed, customTerms: customTerms === true && !authorized, site: visible, activation: act, marketplace: { doc, plan: planKey } });
+        // Las referencias internas son de la empresa corporativa: no salen hacia ninguna otra
+        if (!d.internalTenants?.has(parsed.data)) delete catalog.marketplace.internal;
         if (mine) {
           // Compra suelta (plan concedido o condiciones personalizadas): el producto con cupo propio solo se vende por sus tramos
           for (const i of catalog.items.filter((x) => x.key === ACADEMY_PRODUCT_KEY)) {
