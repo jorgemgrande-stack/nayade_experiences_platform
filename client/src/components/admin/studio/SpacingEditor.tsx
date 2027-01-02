@@ -81,6 +81,11 @@ export function SpacingEditor({ block, update }: { block: PageBlock; update: (fn
           </div>
         </fieldset>
       ))}
+      <label className="flex items-start gap-1.5 text-xs">
+        <input type="checkbox" checked={!!block.padInBox} className="mt-0.5 accent-primary" data-space-in-box
+          onChange={(e) => update((b) => { const { padInBox: _old, ...rest } = b as PageBlock; return (e.target.checked ? { ...rest, padInBox: true } : rest) as PageBlock; }, `${block.id}:padInBox`)} />
+        <span>{tx("Espacio interior dentro de la caja")}<span className="block text-muted-foreground">{tx("En bloques con borde, esquinas o sombra, el espacio interior queda dentro de ellos. Vale para los tres tamaños.")}</span></span>
+      </label>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={linkClass} disabled={!has} onClick={() => update((b) => { const { space: _s, ...rest } = b as PageBlock & { space?: unknown }; const space = setDeviceReset(b, device); return (space ? { ...rest, space } : rest) as PageBlock; }, `${block.id}:${device}:space`)}>{tx("Restablecer este tamaño")}</button>
         <button type="button" className={linkClass} disabled={!has} onClick={() => update((b) => { const space = copySpaceToAll(b.space, device); const { space: _s, ...rest } = b as PageBlock & { space?: unknown }; return (space ? { ...rest, space } : rest) as PageBlock; }, `${block.id}:space:all`)}>{tx("Aplicar a todos los tamaños")}</button>

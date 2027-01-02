@@ -95,6 +95,10 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
                     <label className="text-xs text-muted-foreground">{tx("Parada del primer color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop1 ?? 0} onChange={(e) => e.target.value !== "" && patch(i, { stop1: Number(e.target.value), stop2: l.stop2 ?? 100 })} className={field} /></label>
                     <label className="text-xs text-muted-foreground">{tx("Parada del segundo color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop2 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { stop2: Number(e.target.value), stop1: l.stop1 ?? 0 })} className={field} /></label>
                   </div>
+                  <div className="grid grid-cols-2 gap-2" data-layer-alphas>
+                    <label className="text-xs text-muted-foreground">{tx("Opacidad del primer color (%)")}<input type="number" min={0} max={100} step="1" value={l.a1 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { a1: Number(e.target.value) >= 100 ? undefined : Number(e.target.value) })} className={field} /></label>
+                    <label className="text-xs text-muted-foreground">{tx("Opacidad del segundo color (%)")}<input type="number" min={0} max={100} step="1" value={l.a2 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { a2: Number(e.target.value) >= 100 ? undefined : Number(e.target.value) })} className={field} /></label>
+                  </div>
                   {l.shape && (
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
@@ -139,6 +143,11 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Capas de fondo")}</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Capas extra sobre el fondo del bloque y detrás del contenido. La primera queda abajo; máximo 5.")}</p>
       <LayerListEditor layers={layers} onChange={set} />
+      <label className="flex items-start gap-1.5 text-xs">
+        <input type="checkbox" checked={!!block.unclip} className="mt-0.5 accent-primary" data-layers-unclip
+          onChange={(e) => update((b) => { const { unclip: _old, ...rest } = b as PageBlock; return (e.target.checked ? { ...rest, unclip: true } : rest) as PageBlock; }, `${block.id}:unclip`)} />
+        <span>{tx("No recortar lo que sobresale del bloque")}<span className="block text-muted-foreground">{tx("Las sombras, halos y piezas superpuestas se ven fuera del bloque; las capas y la foto de fondo se siguen recortando.")}</span></span>
+      </label>
     </section>
   );
 }

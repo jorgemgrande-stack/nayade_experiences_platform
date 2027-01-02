@@ -24,7 +24,7 @@ import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { FitFrame } from "@/components/site/FitFrame";
-import { layoutCss } from "@shared/studio/layoutCss";
+import { layoutCss, stretchesBox } from "@shared/studio/layoutCss";
 import { geoAttr, hasGeo } from "@shared/studio/innerGeometry";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
@@ -42,8 +42,8 @@ import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
-import { gradientCss, type BgLayer } from "@shared/studio/layers";
-import { lookCss } from "@shared/studio/lookCss";
+import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
+import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
@@ -3713,7 +3713,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
         if (l.kind === "image") {
           return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
@@ -3815,7 +3815,9 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   useActiveBreakpoints();
   const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
-  if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const insetAbove = hasAboveShadow(block.look);
+  const stretch = stretchesBox(block);
+  if (!block.style && !block.layers?.length && !insetAbove && !stretch) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
   if (isCustomized(block, "headingSize")) s.headingSize = "auto";
@@ -3827,6 +3829,16 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   if (block.layers?.length) {
     bg.cls = cn(bg.cls, "relative isolate overflow-hidden");
     bg.layers = <>{bg.layers}<ExtraLayers layers={block.layers} /></>;
+  }
+  // «No recortar el bloque»: el recorte pasa del bloque a una caja que solo contiene las capas y la foto
+  if (block.unclip && bg.layers) {
+    bg.cls = cn(bg.cls, "overflow-visible");
+    bg.layers = <div aria-hidden data-layers-clip className="pointer-events-none absolute inset-0 overflow-hidden" style={{ borderRadius: "inherit" }}>{bg.layers}</div>;
+  }
+  // Sombra interior «por encima del fondo»: elemento propio sobre las capas y bajo el contenido
+  if (insetAbove) {
+    bg.cls = cn(bg.cls, "relative isolate");
+    bg.layers = <>{bg.layers}<span aria-hidden data-lk-inset={block.id} className="pointer-events-none absolute inset-0" style={{ borderRadius: "inherit" }} /></>;
   }
   // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
   if (s.tone !== "auto" || s.textColor || s.accentColor) {
@@ -3858,7 +3870,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   const body = bg.layers || comp.outerStyle || (s.contentWidth !== "auto" && !ownWidth) ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
-      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} data-lay-fill={stretch ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
         {css && <style>{css}</style>}
         {body}
       </div>
@@ -3868,7 +3880,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   return (
     <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
       {css && <style>{css}</style>}
-      <div className={cn("overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
+      <div className={cn(!block.unclip && "overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle} data-lay-fill={stretch ? block.id : undefined} data-qr-inbox={block.padInBox ? "" : undefined}>
         {body}
       </div>
     </div>
