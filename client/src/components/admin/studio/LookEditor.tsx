@@ -57,7 +57,7 @@ function Group({ title, on, onToggle, children }: { title: string; on: boolean; 
 
 const prune = <T extends object>(o: T): T | undefined => (Object.keys(o).length ? o : undefined);
 
-export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+export function LookEditor({ block, update, only, part }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; /** Estados que se ofrecen (sin él, todos) */ only?: readonly Tab[]; /** Edita una parte: sin borde en degradado, placa ni vídeo (van en capas aparte) */ part?: boolean }) {
   const tx = useStudioText();
   const [tab, setTab] = useState<Tab>("normal");
   const [size, setSize] = useState<Size>("all");
@@ -99,7 +99,7 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Estilos y efectos")}</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Opacidad, relleno, bordes, esquinas, sombras, resplandores, desenfoques, filtros y máscaras del bloque. Elige para qué estado o tamaño es lo que cambias; lo que no cambies en un estado se hereda del normal.")}</p>
       <div role="tablist" aria-label={tx("Estado")} className="flex flex-wrap gap-1">
-        {states.map((t) => (
+        {states.filter((t) => !only || only.includes(t.id)).map((t) => (
           <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={cn("rounded-md border border-border px-2 py-1 text-xs", tab === t.id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
             {t.label}{t.id !== "normal" && look[t.id as keyof BlockLook] ? " •" : ""}
           </button>
@@ -154,12 +154,13 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
               </div>
               <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} step={0.5} unit="%" onChange={(n) => edge(side, { alpha: n >= 100 ? undefined : n })} />
               <Swatches value={e?.color} label={tx("Color del borde")} onPick={(c) => edge(side, { color: c })} />
+              <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => edge(side, { alpha: n })} />
             </div>
           );
         })}
       </Group>
 
-      <Group title={tx("Borde en degradado")} on={!!s.ring} onToggle={(v) => patch({ ring: v ? { w: 2, color: "primary", color2: "background", angle: 135 } : undefined }, "ring")}>
+      {!part && <Group title={tx("Borde en degradado")} on={!!s.ring} onToggle={(v) => patch({ ring: v ? { w: 2, color: "primary", color2: "background", angle: 135 } : undefined }, "ring")}>
         {s.ring && (
           <>
             <Num label={tx("Grosor")} value={s.ring.w} min={0} max={32} step={0.5} unit="px" onChange={(n) => patch({ ring: { ...s.ring!, w: n } }, "ringw")} />
@@ -172,9 +173,9 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
             </select>
           </>
         )}
-      </Group>
+      </Group>}
 
-      <Group title={tx("Placa de color detrás")} on={!!s.plate} onToggle={(v) => patch({ plate: v ? { color: "primary", x: 16, y: -16, rotate: -3, alpha: 60 } : undefined }, "plate")}>
+      {!part && <Group title={tx("Placa de color detrás")} on={!!s.plate} onToggle={(v) => patch({ plate: v ? { color: "primary", x: 16, y: -16, rotate: -3, alpha: 60 } : undefined }, "plate")}>
         {s.plate && (
           <>
             <Swatches value={s.plate.color} label={tx("Color")} onPick={(c) => patch({ plate: { ...s.plate!, color: c } }, "plc")} />
@@ -188,7 +189,7 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
             <Num label={tx("Opacidad")} value={s.plate.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => patch({ plate: { ...s.plate!, alpha: n } }, "pla")} />
           </>
         )}
-      </Group>
+      </Group>}
 
       <Group title={tx("Esquinas independientes")} on={!!s.radius} onToggle={(v) => patch({ radius: v ? { tl: 12, tr: 12, br: 12, bl: 12 } : undefined }, "rad")}>
         {LOOK_CORNERS.map((c) => <Num key={c} label={tx(CORNER_LABEL[c])} value={s.radius?.[c] ?? 0} min={0} max={240} step={0.5} unit="px" onChange={(n) => patch({ radius: { ...(s.radius ?? {}), [c]: n } as LookState["radius"] }, `rad${c}`)} />)}
@@ -227,6 +228,26 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
           )}
         </Group>
       ))}
+
+      <Group title={tx("Contorno")} on={!!s.outline} onToggle={(v) => patch({ outline: v ? { w: 2, color: "primary", offset: 2 } : undefined }, "outline")}>
+        {s.outline && (
+          <>
+            <Num label={tx("Grosor")} value={s.outline.w} min={0} max={16} step={0.5} unit="px" onChange={(n) => patch({ outline: { ...s.outline!, w: n } }, "outw")} />
+            <Num label={tx("Separación del contorno")} value={s.outline.offset ?? 0} min={-16} max={32} step={0.5} unit="px" onChange={(n) => patch({ outline: { ...s.outline!, offset: n } }, "outo")} />
+            <Swatches value={s.outline.color} label={tx("Color del contorno")} onPick={(c) => patch({ outline: { ...s.outline!, color: c } }, "outc")} />
+          </>
+        )}
+      </Group>
+
+      <Group title={tx("Desplazar y escalar")} on={!!s.shift} onToggle={(v) => patch({ shift: v ? { x: 0, y: -3 } : undefined }, "shift")}>
+        {s.shift && (
+          <>
+            <Num label={tx("Desplazamiento horizontal")} value={s.shift.x} min={-100} max={100} step={0.5} unit="px" onChange={(n) => patch({ shift: { ...s.shift!, x: n } }, "shx")} />
+            <Num label={tx("Desplazamiento vertical")} value={s.shift.y} min={-100} max={100} step={0.5} unit="px" onChange={(n) => patch({ shift: { ...s.shift!, y: n } }, "shy")} />
+            <Num label={tx("Escala")} value={s.shift.scale ?? 100} min={50} max={200} step={0.5} unit="%" onChange={(n) => patch({ shift: { ...s.shift!, scale: n } }, "shs")} />
+          </>
+        )}
+      </Group>
 
       <Group title={tx("Desenfoques")} on={s.blur !== undefined || s.backdrop !== undefined} onToggle={(v) => patch({ blur: v ? 0 : undefined, backdrop: v ? 0 : undefined }, "blur")}>
         <Num label={tx("Desenfocar el elemento")} value={s.blur ?? 0} min={0} max={40} step={0.5} unit="px" onChange={(n) => patch({ blur: n }, "blur")} />
@@ -271,7 +292,7 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
         </Group>
       )}
 
-      {tab === "normal" && size === "all" && (
+      {!part && tab === "normal" && size === "all" && (
         <Group title={tx("Vídeo de fondo")} on={!!look.video} onToggle={(v) => setTop({ video: v ? { url: "", mobile: "hide" } : undefined }, "vid")}>
           {look.video && (
             <>

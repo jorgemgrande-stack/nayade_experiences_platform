@@ -5,6 +5,8 @@
  * Decisión expresa (31/12, Dirección): se retira la prohibición de informar de planes y precios.
  * Última (1/1/2027, Dirección): el dato «callbackRequested» del análisis exige que pidan expresamente que les llamen. El
  * prompt no cambia; del cuerpo del asistente solo cambia esa descripción.
+ * 02/01/2027 (autorización de Dirección): en el prompt, Elephant Net pasa a definirse como las soluciones por sector. Es la
+ * única diferencia respecto a los hashes anteriores (comprobado reponiendo las dos líneas antiguas).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -21,7 +23,7 @@ describe("Elea histórica: hashes fijados", () => {
     expect(sha(ELEA_KNOWLEDGE)).toBe("deeeca16653a7265558821e5668bcd57f7737883750eec360c262d8b9885d196");
   });
   it("cuerpo del asistente (sin webhook ni secreto)", () => {
-    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("251f1628963d9ca9545b130a38560c336df1ccf2c4a8df9a0e8debed282e7705");
+    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("540bfba54455d5f2b772746b9a94a9efb4e7f4acb2ad7adec48598d618614bc3");
   });
   it("big-elephant resuelve exactamente el perfil histórico; la vista previa coincide byte a byte", async () => {
     const d = { tenantId: () => "big-elephant" };

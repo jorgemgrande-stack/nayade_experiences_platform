@@ -22,7 +22,12 @@ export interface ItemAppearance {
   look?: ItemLook;
   /** Tono del texto de este elemento; ausente = el del tema */
   text?: ItemTextTone;
+  /** Medidas propias en px: relleno interior, alto mínimo y ancho máximo */
+  box?: ItemMeasures;
 }
+
+export interface ItemMeasures { pad?: number; minH?: number; maxW?: number }
+export const ITEM_MEASURE_RANGES: Record<keyof ItemMeasures, readonly [number, number]> = { pad: [0, 96], minH: [40, 1200], maxW: [120, 1600] };
 
 type Helpers = { isColor: (v: unknown) => boolean; safeUrl: (v: unknown) => string };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -43,6 +48,15 @@ export function normalizeItemAppearance(raw: unknown, h: Helpers): ItemAppearanc
     if (Object.keys(look).length) out.look = look;
   }
   if (raw.text === "light" || raw.text === "dark") out.text = raw.text;
+  if (isObj(raw.box)) {
+    const box: ItemMeasures = {};
+    for (const k of Object.keys(ITEM_MEASURE_RANGES) as Array<keyof ItemMeasures>) {
+      const v = raw.box[k];
+      const [min, max] = ITEM_MEASURE_RANGES[k];
+      if (typeof v === "number" && Number.isFinite(v)) box[k] = Math.round(Math.min(max, Math.max(min, v)));
+    }
+    if (Object.keys(box).length) out.box = box;
+  }
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -68,6 +82,8 @@ const TEXT_VARS: Record<ItemTextTone, Record<string, string>> = {
 export function itemAppearanceStyle(app: ItemAppearance | undefined): Record<string, string> {
   if (!app) return {};
   const out: Record<string, string> = {};
+  if (app.box?.minH !== undefined) out.minHeight = `${app.box.minH}px`;
+  if (app.box?.maxW !== undefined) Object.assign(out, { width: "100%", maxWidth: `${app.box.maxW}px`, marginInline: "auto" });
   if (app.look) Object.assign(out, declStyle(lookDeclarations(app.look as LookState, app.look as LookState)));
   if (app.text) Object.assign(out, TEXT_VARS[app.text]);
   return out;
