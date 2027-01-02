@@ -473,8 +473,23 @@ function padColumns(sec: PageBlock, columns: PageBlock[][], m: Measures, media: 
   }
 }
 
+/**
+ * Sustituye la foto (primer bloque de la tarjeta, ya sin relleno) por un contenedor con la foto y el icono superpuesto: el icono se
+ * ancla a ese contenedor, que mide lo que la foto, así que cae donde en el módulo a cualquier anchura.
+ */
+function layerOverPhoto(card: PageBlock, icon: PageBlock, spot: OverlaySpot, x: string | undefined, y: string | undefined): void {
+  const kids = (card as unknown as { data: { columns: { blocks: PageBlock[] }[] } }).data.columns[0].blocks;
+  const photo = kids[0];
+  const wrap = section("1", [[photo, icon]], { gap: "none", valign: "top", vspace: "none" }) as unknown as Record<string, unknown>;
+  wrap.style = { ...((wrap.style as Record<string, unknown>) ?? {}), padTop: "0", padBottom: "0", padX: "0" };
+  // El relleno nulo de la foto pasa a valer también para el contenedor que la sustituye
+  padOf(wrap as unknown as PageBlock, () => ({ t: px(0), r: px(0), b: px(0), l: px(0) }));
+  floatBlock(icon, spot, x, y, CARD_ICON_PX, () => 0);
+  kids[0] = wrap as unknown as PageBlock;
+}
+
 /** Sección de una tarjeta con TODO lo que lleva (diseños «Foto arriba», «Contenido sobre la foto» y «Anverso y reverso»). */
-function cardSection(b: BlockOf<"cards">, item: CardItem, i: number, losses: ConversionNote[], gone: Set<string>, priced: boolean, mv: PartMove): PageBlock {
+function cardSection(b: BlockOf<"cards">, item: CardItem, i: number, losses: ConversionNote[], gone: Set<string>, priced: boolean, mv: PartMove, canLayer: boolean): PageBlock {
   const part = (block: PageBlock, field: string, to?: string) => movePart(mv, `items.${i}.${field}`, block, to);
   const d = b.data;
   const overlay = d.variant === "overlay";
@@ -503,7 +518,9 @@ function cardSection(b: BlockOf<"cards">, item: CardItem, i: number, losses: Con
   const floating = icon && spot && (overlay || horizontal || spot[0] === "t") ? icon : undefined;
   // En «Foto arriba», los puntos de abajo: el icono va tras la foto y sube sobre ella con márgenes (valen con cualquier altura de foto)
   const tucked = icon && spot && !floating && !overlay && !flip && spot[0] === "b" && media.size > 0 ? icon : undefined;
-  if (icon && !floating && !tucked) {
+  // En «Foto arriba», los puntos centrales: foto e icono comparten un contenedor propio (si cabe otro nivel de secciones)
+  const layered = icon && spot && !floating && !overlay && !flip && spot[0] === "c" && media.size > 0 && canLayer ? icon : undefined;
+  if (icon && !floating && !tucked && !layered) {
     kids.push(icon);
     if (spot || (overlay && !has(c.iconSvg))) losses.push({ code: "overlayIcon", n: i + 1 });
   }
@@ -605,6 +622,7 @@ function cardSection(b: BlockOf<"cards">, item: CardItem, i: number, losses: Con
     floatBlock(floating, spot, d.iconX, d.iconY, CARD_ICON_PX, (dev) => (overlay ? m[dev].pad.l.v : 0));
     (base as unknown as { data: { columns: { blocks: PageBlock[] }[] } }).data.columns[0].blocks.push(floating);
   }
+  if (layered && spot) layerOverPhoto(base, layered, spot, d.iconX, d.iconY);
   if (layers.length) card.layers = layers;
   const look = cardSurface(c.app?.look, !overlay && !layers.length, d.cardBorder === "strong", String(style.radius));
   if (look) card.look = look;
@@ -779,12 +797,14 @@ function cardsPlan(original: BlockOf<"cards">, first: boolean, nested: boolean):
   for (const k of Object.keys(d)) if (!BLOCK_DATA_MAPPED.has(k) && (d as unknown as Record<string, unknown>)[k] !== undefined && (d as unknown as Record<string, unknown>)[k] !== "") losses.push({ code: "blockField", field: k });
   componentLosses(b, losses);
   const mv = partMove(b);
-  const cards = d.items.map((c, i) => cardSection(b, c, i, losses, gone, has(original.data.items[i].price), mv));
-  innerLosses(b, { content: ["gapX", "gapY", "maxW"], items: ["pad", "minH", "maxW"] }, losses);
   const perRow = Number(d.columns) || 3;
+  // Con fondo o caja propios y varias piezas, una sección lo envuelve todo: se sabe antes porque gasta un nivel de anidación
+  const rowCount = carousel ? 1 : Math.ceil(d.items.length / Math.min(8, Math.max(1, Math.floor(perRow) || 1)));
+  const wrap = !nested && (has(d.title) || has(d.intro) ? 1 : 0) + rowCount > 1 && hasOwnBox(b);
+  const cards = d.items.map((c, i) => cardSection(b, c, i, losses, gone, has(original.data.items[i].price), mv, !nested && !wrap));
+  innerLosses(b, { content: ["gapX", "gapY", "maxW"], items: ["pad", "minH", "maxW"] }, losses);
   const header = headerBlocks(d.title, d.intro, mv);
   const rows = carousel ? [cardCarousel(d, cards, perRow)] : grid(cards, perRow, measures(b, 20));
-  const wrap = !nested && header.length + rows.length > 1 && hasOwnBox(b);
   if (!wrap) {
     const mine0 = clone(boxOf(rows[0]));
     rows[0] = reapplyBox(carryBlockProps(b, rows[0]), mine0);
@@ -805,6 +825,28 @@ function cardsPlan(original: BlockOf<"cards">, first: boolean, nested: boolean):
   return { blocks: [...header, ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
+/** Ajustes propios de un icono concreto («Estilo» de esa parte) que el bloque «Icono» puede repetir tal cual. */
+const ICON_PART_KEYS = new Set(["v", "color", "bg", "bg2", "radius", "size"]);
+const ICON_PART_RADIUS: Record<string, string> = { none: "0", s: "6", m: "12", l: "24", full: "999" };
+const ICON_PART_BOX: Record<string, number> = { s: 32, m: 56, l: 80, xl: 112 };
+/** Campos del bloque «Icono» equivalentes a la parte. Si algo no cabe (colores del tema, alineación, tableta o móvil…), queda sin usar y se avisa. */
+function iconPartData(mv: PartMove, key: string): Record<string, string> {
+  const raw = (mv.block as unknown as { parts?: PartStyles }).parts?.[key];
+  if (!raw) return {};
+  if (partIdle(mv.block as unknown as { type: string; parts?: PartStyles }, key)) { mv.used.add(key); return {}; }
+  const style = normalizeParts({ [key]: raw })?.[key];
+  if (!style || Object.keys(style).some((k) => !ICON_PART_KEYS.has(k))) return {};
+  if ([style.color, style.bg, style.bg2].some((c) => c !== undefined && !c.startsWith("#"))) return {};
+  mv.used.add(key);
+  const box = style.size ? ICON_PART_BOX[style.size] : 0;
+  return {
+    ...(style.color ? { glyphColor: style.color } : {}),
+    ...(style.bg ? { boxColor: style.bg, ...(style.bg2 ? { boxColor2: style.bg2 } : {}) } : {}),
+    ...(style.radius ? { radiusPx: ICON_PART_RADIUS[style.radius] } : {}),
+    ...(box ? { boxPx: String(box), glyphPx: String(Math.round(box * 0.55)) } : {}),
+  };
+}
+
 function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losses: ConversionNote[], gone: Set<string>, mv: PartMove): PageBlock {
   const kids: PageBlock[] = [];
   const part = (block: PageBlock, field: string, to?: string) => movePart(mv, `items.${i}.${field}`, block, to);
@@ -818,15 +860,16 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
     ...(b.data.iconColor ? { glyphColor: b.data.iconColor } : {}), ...(b.data.iconBg && shape !== "none" ? { boxColor: b.data.iconBg } : {}),
     ...(f.hoverIcon ? { hoverIcon: f.hoverIcon } : {}),
   };
+  const ownIcon = () => iconPartData(mv, `items.${i}.icon`);
   // Foto o icono quitados: el módulo no pinta ninguno de los dos
   const noMedia = gone.has(`items.${i}.icon`) && !has(f.imageUrl) || gone.has(`items.${i}.imageUrl`);
   const image = has(f.imageUrl) && !noMedia;
   // Con posición propia, el módulo pinta el icono superpuesto y, si la hay, también la foto
   const spot = spotOf(b.data.iconPos);
-  const floating = spot && !gone.has(`items.${i}.icon`) ? (createBlock("icon", iconData as never) as PageBlock) : undefined;
+  const floating = spot && !gone.has(`items.${i}.icon`) ? (createBlock("icon", Object.assign(iconData, ownIcon()) as never) as PageBlock) : undefined;
   if (noMedia || (spot && !image)) { /* nada */ }
   else if (image) kids.push(createBlock("image", { url: f.imageUrl!, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }), ...(rowsVariant ? {} : { ratio: "4-3" as const, ratioMobile: "4-3" as const }) }) as PageBlock);
-  else kids.push(createBlock("icon", iconData as never) as PageBlock);
+  else kids.push(createBlock("icon", Object.assign(iconData, ownIcon()) as never) as PageBlock);
   if (has(f.title) || has(f.eyebrow)) { const t = heading(f.title ?? "", f.eyebrow ?? "", "h3", "left"); typography(t, "title", { size: 18, line: 28, weight: 600 }); part(t, "title", "title"); part(t, "eyebrow", "eyebrow"); kids.push(t); }
   if (has(f.text)) { const t = textBlock(paragraphs(f.text)); part(t, "text"); typography(t, "body", rowsVariant ? { size: 15, line: 24, color: "muted-foreground" } : { size: 14, line: 20, color: "muted-foreground" }); kids.push(t); }
   // En el módulo es un enlace de texto subrayado, no un botón
